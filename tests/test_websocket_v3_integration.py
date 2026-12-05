@@ -126,33 +126,20 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
         try:
             await session.init()
             self.assertEqual(detail_requests, [])
-            detail = await session.get_avatar_detail()
-            self.assertEqual(detail.available_emotions, ("neutral", "happy", "sad"))
-            self.assertEqual(detail.default_emotion, "neutral")
-            self.assertIs(await session.get_avatar_detail(), detail)
             self.assertEqual(await session.start(), "local-connection")
-            # a user turn: speech, then the reply's expression and audio
-            req_id = await session.user_speak_start()
-            self.assertEqual(await session.user_speak_end(), req_id)
-            self.assertEqual(
-                await session.set_expression([Expression("happy", 0.5)]), req_id
-            )
+            req_id = await session.set_expression([Expression("happy", 0.5)])
             self.assertEqual(await session.send_audio(b"\x01\x00" * 160), req_id)
             self.assertEqual(await session.send_audio(b"\x02\x00" * 160), req_id)
             self.assertEqual(await session.send_audio(b"", end=True), req_id)
             await asyncio.wait_for(completed.wait(), timeout=5)
-            # a reply without user speech opens its own turn, then is interrupted
-            next_id = await session.set_expression([Expression("sad", 0.0)])
+            self.assertEqual(detail_requests, [])
+            next_id = await session.send_audio(b"\x03\x00" * 160)
             self.assertNotEqual(next_id, req_id)
-            await session.send_audio(b"\x03\x00" * 160)
             self.assertEqual(await session.interrupt(), next_id)
             interrupt = await asyncio.wait_for(interrupted, timeout=5)
             completed.clear()
-            last_id = await session.set_expression([Expression("neutral", 1.0)])
+            last_id = await session.send_audio(b"\x04\x00" * 160, end=True)
             self.assertNotEqual(last_id, next_id)
-            self.assertEqual(
-                await session.send_audio(b"\x04\x00" * 160, end=True), last_id
-            )
             await asyncio.wait_for(completed.wait(), timeout=5)
         finally:
             await session.close()
@@ -186,8 +173,6 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             turn_events,
             [
-                (message_pb2.MESSAGE_CLIENT_USER_SPEAK_START, req_id),
-                (message_pb2.MESSAGE_CLIENT_USER_SPEAK_END, req_id),
                 (message_pb2.MESSAGE_CLIENT_SET_EXPRESSION, req_id),
                 *[(message_pb2.MESSAGE_CLIENT_AUDIO_INPUT, req_id)] * 3,
                 (message_pb2.MESSAGE_CLIENT_SET_EXPRESSION, next_id),
@@ -203,7 +188,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
             if packet.type == message_pb2.MESSAGE_CLIENT_SET_EXPRESSION
         ]
         self.assertEqual(
-            selections, [[("happy", 0.5)], [("sad", 0.0)], [("neutral", 1.0)]]
+            selections, [[("happy", 0.5)], [("neutral", 1.0)], [("neutral", 1.0)]]
         )
         audio = [
             packet.client_audio_input

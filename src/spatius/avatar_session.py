@@ -1,7 +1,6 @@
 """Main AvatarSession implementation for managing avatar websocket sessions."""
 
 import asyncio
-import enum
 import inspect
 import json
 import logging
@@ -52,16 +51,6 @@ INGRESS_WEBSOCKET_PATH = "/websocket"
 HANDSHAKE_TIMEOUT_S = 10.0
 
 logger = logging.getLogger(__name__)
-
-
-class _TurnPhase(enum.Enum):
-    """Where the current conversation turn is; mirrors the ingress ordering rules."""
-
-    LISTENING = "listening"  # user_speak_start sent
-    AWAITING_EXPRESSION = "awaiting_expression"  # user_speak_end sent
-    READY = "ready"  # set_expression sent, no audio yet
-    SPEAKING = "speaking"  # audio sent, input not ended
-    FINISHED = "finished"  # audio input ended or the turn was interrupted
 
 
 def _detect_headers_kwarg() -> str:
@@ -271,7 +260,8 @@ class AvatarSession:
         self._connection: Optional[Any] = None
         # Every event and audio packet of a conversation turn shares its req_id.
         self._turn_req_id: Optional[str] = None
-        self._turn_phase: Optional[_TurnPhase] = None
+        self._turn_open = False
+        self._turn_lock = asyncio.Lock()
         self._audio_encoder: Optional[OggOpusStreamEncoder] = None
         self._read_task: Optional[asyncio.Task] = None
         self._connection_id: Optional[str] = None
@@ -748,100 +738,51 @@ class AvatarSession:
         if is_last:
             self._finish_request_telemetry(req_id, end_reason="animation_end")
 
-    async def user_speak_start(self) -> str:
-        """
-        Start a conversation turn: the user began speaking.
-
-        The service interrupts the previous turn's reply, so stop sending its audio
-        before calling this.
-
-        Returns:
-            The new turn's request ID, shared by its later events and audio.
-        """
-        req_id = generate_log_id()
-        msg = message_pb2.Message()
-        msg.type = message_pb2.MESSAGE_CLIENT_USER_SPEAK_START
-        msg.client_user_speak_start.req_id = req_id
-        await self._send_turn_event(msg, req_id, action="send user speak start")
-        self._finish_request_telemetry(self._turn_req_id, end_reason="superseded")
-        self._begin_turn(req_id, _TurnPhase.LISTENING)
-        return req_id
-
-    async def user_speak_end(self) -> str:
-        """
-        End the user's speech in the current turn.
-
-        Returns:
-            The turn's request ID.
-
-        Raises:
-            ValueError: If the current turn did not start with ``user_speak_start()``.
-        """
-        req_id = self._turn_req_id
-        if req_id is None or self._turn_phase is not _TurnPhase.LISTENING:
-            raise ValueError("user_speak_end must follow user_speak_start")
-        msg = message_pb2.Message()
-        msg.type = message_pb2.MESSAGE_CLIENT_USER_SPEAK_END
-        msg.client_user_speak_end.req_id = req_id
-        await self._send_turn_event(msg, req_id, action="send user speak end")
-        self._turn_phase = _TurnPhase.AWAITING_EXPRESSION
-        return req_id
-
     async def set_expression(self, expressions: Sequence[Expression]) -> str:
-        """
-        Select the expression for the upcoming spoken reply.
+        """Open a reply with an explicit expression and return its request ID.
 
-        After ``user_speak_end()`` it continues that turn. Otherwise it opens a new
-        turn for a reply without user speech, such as a greeting. Each turn takes one
-        expression event, before its audio.
-
-        Args:
-            expressions: One or more expressions with unique labels. The first one
-                drives the reply; the rest are delivered to RTC clients.
-
-        Returns:
-            The turn's request ID.
-
-        Raises:
-            ValueError: If the list is invalid, the user is still speaking, or the
-                current turn already has an expression.
+        Call before the first audio chunk to override the avatar's default.
+        Labels must be unique. The first expression drives the reply, and RTC
+        clients receive the full list.
         """
         selected = validate_expressions(expressions)
-        if self._turn_phase is _TurnPhase.LISTENING:
-            raise ValueError("call user_speak_end before set_expression")
-        if self._turn_phase in (_TurnPhase.READY, _TurnPhase.SPEAKING):
-            raise ValueError("the current turn already has an expression")
-        if self._turn_phase is _TurnPhase.AWAITING_EXPRESSION and self._turn_req_id:
-            req_id = self._turn_req_id
-        else:
-            req_id = generate_log_id()
+        async with self._turn_lock:
+            if self._turn_open:
+                raise ValueError("the current turn already has an expression")
+            return await self._start_reply(selected)
+
+    async def _start_reply(self, expressions: Sequence[Expression]) -> str:
+        if self._connection is None:
+            raise ValueError("WebSocket connection is not established")
+        req_id = generate_log_id()
         msg = message_pb2.Message()
         msg.type = message_pb2.MESSAGE_CLIENT_SET_EXPRESSION
         msg.client_set_expression.req_id = req_id
-        for expression in selected:
+        for expression in expressions:
             msg.client_set_expression.expressions.add(
                 label=expression.label, strength=expression.strength
             )
-        await self._send_turn_event(msg, req_id, action="send expression")
-        if req_id != self._turn_req_id:
-            self._begin_turn(req_id, _TurnPhase.READY)
-        else:
-            self._turn_phase = _TurnPhase.READY
+        try:
+            await self._connection.send(msg.SerializeToString())
+        except Exception as e:
+            raise self._build_transport_error(
+                e, phase="websocket_send", action="send expression", req_id=req_id
+            ) from e
+        self._turn_req_id = req_id
+        self._turn_open = True
         return req_id
 
     async def send_audio(self, audio: bytes, end: bool = False) -> str:
         """
         Send one audio chunk of the current turn's spoken reply.
 
-        Call ``set_expression()`` first; every chunk of the reply then shares the
-        turn's request ID. Audio bytes must match the session-level ``audio_format``
-        negotiated during ``start()``. For ``AudioFormat.OGG_OPUS``, callers can
-        either send pre-encoded Ogg Opus bytes directly, or enable
-        ``ogg_opus_encoder`` on the session config so ``send_audio()`` accepts raw
-        PCM input and the SDK encodes it internally.
+        The first chunk opens a reply with the avatar's default emotion at
+        strength 1.0 unless you already called ``set_expression()``. Every
+        chunk in the reply shares one request ID. Passing ``end=True`` finishes
+        its input. The next reply can select a new expression.
 
-        Passing ``end=True`` completes the reply's input; the next reply needs a new
-        ``set_expression()``.
+        Audio bytes must match the session's negotiated format. When the local
+        Ogg Opus encoder is enabled, pass raw PCM for the SDK to encode.
 
         Args:
             audio: Audio bytes to send. May be empty for the final chunk, for both
@@ -852,84 +793,68 @@ class AvatarSession:
             The turn's request ID.
 
         Raises:
-            ValueError: If the connection is not established, or the current turn
-                has no expression yet or has already ended its audio.
+            ValueError: If the connection is not established.
         """
-        if self._connection is None:
-            raise ValueError("WebSocket connection is not established")
-        req_id = self._turn_req_id
-        if req_id is None or self._turn_phase not in (
-            _TurnPhase.READY,
-            _TurnPhase.SPEAKING,
-        ):
-            raise ValueError("call set_expression before sending a reply's audio")
+        async with self._turn_lock:
+            if self._connection is None:
+                raise ValueError("WebSocket connection is not established")
+            req_id = self._turn_req_id
+            if not self._turn_open or req_id is None:
+                detail = await self.get_avatar_detail()
+                req_id = await self._start_reply(
+                    [Expression(detail.default_emotion, 1.0)]
+                )
 
-        encoded_stream: Optional[bytes] = None
-        payload = audio
-        use_internal_encoder = self._uses_internal_ogg_opus_encoder()
-        if use_internal_encoder:
-            encoder = self._get_or_create_audio_encoder()
-            encoded_chunk = encoder.encode(audio, end=end)
-            payload = encoded_chunk.payload
-            encoded_stream = encoded_chunk.completed_stream
+            encoded_stream: Optional[bytes] = None
+            payload = audio
+            use_internal_encoder = self._uses_internal_ogg_opus_encoder()
+            if use_internal_encoder:
+                encoder = self._get_or_create_audio_encoder()
+                encoded_chunk = encoder.encode(audio, end=end)
+                payload = encoded_chunk.payload
+                encoded_stream = encoded_chunk.completed_stream
 
-        if use_internal_encoder and not payload and not end:
-            return req_id
+            if use_internal_encoder and not payload and not end:
+                return req_id
 
-        self._start_request_telemetry(req_id)
+            self._start_request_telemetry(req_id)
 
-        msg = message_pb2.Message()
-        msg.type = message_pb2.MESSAGE_CLIENT_AUDIO_INPUT
-        msg.client_audio_input.req_id = req_id
-        msg.client_audio_input.audio = payload
-        msg.client_audio_input.end = end
+            msg = message_pb2.Message()
+            msg.type = message_pb2.MESSAGE_CLIENT_AUDIO_INPUT
+            msg.client_audio_input.req_id = req_id
+            msg.client_audio_input.audio = payload
+            msg.client_audio_input.end = end
 
-        # Serialize and send
-        data = msg.SerializeToString()
-        try:
-            await self._connection.send(data)
-        except Exception as e:
-            error = self._build_transport_error(
-                e,
-                phase="websocket_send",
-                action="send audio",
-                req_id=req_id,
-            )
-            self._finish_request_telemetry(req_id, end_reason="send_error", error=error)
-            raise error from e
+            # Serialize and send
+            data = msg.SerializeToString()
+            try:
+                await self._connection.send(data)
+            except Exception as e:
+                error = self._build_transport_error(
+                    e,
+                    phase="websocket_send",
+                    action="send audio",
+                    req_id=req_id,
+                )
+                self._finish_request_telemetry(
+                    req_id, end_reason="send_error", error=error
+                )
+                raise error from e
 
-        state = self._request_telemetry.get(req_id)
-        if state is not None:
-            state.audio_bytes += len(payload)
+            state = self._request_telemetry.get(req_id)
+            if state is not None:
+                state.audio_bytes += len(payload)
+                if end:
+                    add_span_event(state.span, "audio.input.complete")
+
+            if encoded_stream is not None:
+                self._notify_encoded_audio(req_id, encoded_stream)
+
+            self._turn_open = not end
             if end:
-                add_span_event(state.span, "audio.input.complete")
+                self._audio_encoder = None
 
-        if encoded_stream is not None:
-            self._notify_encoded_audio(req_id, encoded_stream)
-
-        self._turn_phase = _TurnPhase.FINISHED if end else _TurnPhase.SPEAKING
-        if end:
-            self._audio_encoder = None
-
-        return req_id
-
-    def _begin_turn(self, req_id: str, phase: _TurnPhase) -> None:
-        self._turn_req_id = req_id
-        self._turn_phase = phase
-        # an Ogg Opus stream belongs to one reply
-        self._audio_encoder = None
-
-    async def _send_turn_event(
-        self, msg: message_pb2.Message, req_id: str, *, action: str
-    ) -> None:
-        if self._connection is None:
-            raise ValueError("WebSocket connection is not established")
-        try:
-            await self._connection.send(msg.SerializeToString())
-        except Exception as e:
-            raise self._build_transport_error(
-                e, phase="websocket_send", action=action, req_id=req_id
-            ) from e
+            return req_id
 
     def _uses_internal_ogg_opus_encoder(self) -> bool:
         return (
@@ -985,41 +910,42 @@ class AvatarSession:
         Raises:
             ValueError: If connection is not established or no turn to interrupt.
         """
-        if self._connection is None:
-            raise ValueError("interrupt: websocket connection is not established")
+        async with self._turn_lock:
+            if self._connection is None:
+                raise ValueError("interrupt: websocket connection is not established")
 
-        req_id = self._turn_req_id
-        if not req_id:
-            raise ValueError("interrupt: no request to interrupt")
+            req_id = self._turn_req_id
+            if not req_id:
+                raise ValueError("interrupt: no request to interrupt")
 
-        # Create protobuf message
-        msg = message_pb2.Message()
-        msg.type = message_pb2.MESSAGE_CLIENT_INTERRUPT
-        msg.client_interrupt.req_id = req_id
+            # Create protobuf message
+            msg = message_pb2.Message()
+            msg.type = message_pb2.MESSAGE_CLIENT_INTERRUPT
+            msg.client_interrupt.req_id = req_id
 
-        # Serialize and send
-        data = msg.SerializeToString()
-        try:
-            await self._connection.send(data)
-        except Exception as e:
-            error = self._build_transport_error(
-                e,
-                phase="websocket_send",
-                action="send interrupt",
-                req_id=req_id,
-            )
-            self._finish_request_telemetry(
-                req_id, end_reason="interrupt_error", error=error
-            )
-            raise error from e
+            # Serialize and send
+            data = msg.SerializeToString()
+            try:
+                await self._connection.send(data)
+            except Exception as e:
+                error = self._build_transport_error(
+                    e,
+                    phase="websocket_send",
+                    action="send interrupt",
+                    req_id=req_id,
+                )
+                self._finish_request_telemetry(
+                    req_id, end_reason="interrupt_error", error=error
+                )
+                raise error from e
 
-        self._finish_request_telemetry(req_id, end_reason="interrupted")
+            self._finish_request_telemetry(req_id, end_reason="interrupted")
 
-        # the next reply needs a new turn
-        self._turn_phase = _TurnPhase.FINISHED
-        self._audio_encoder = None
+            # the next reply needs a new turn
+            self._turn_open = False
+            self._audio_encoder = None
 
-        return req_id
+            return req_id
 
     async def close(self) -> None:
         """
@@ -1052,7 +978,7 @@ class AvatarSession:
 
         self._audio_encoder = None
         self._turn_req_id = None
-        self._turn_phase = None
+        self._turn_open = False
 
         if self._read_task is not None:
             # If we're calling close() from inside the read task itself (e.g. the

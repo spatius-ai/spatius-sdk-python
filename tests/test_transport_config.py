@@ -33,9 +33,7 @@ def test_explicit_ingress_url_is_preserved():
 
 
 def test_factory_passes_transport_and_keeps_encoder_bitrate_local():
-    transport = AgoraTransportConfig(
-        channel_name="room", token="test-token", uid=123
-    )
+    transport = AgoraTransportConfig(channel_name="room", token="test-token", uid=123)
     session = new_avatar_session(
         transport=transport,
         sample_rate=24000,
@@ -96,19 +94,19 @@ def test_livekit_rejects_invalid_configuration(overrides):
         LiveKitTransportConfig(**args)
 
 
-@pytest.mark.parametrize("uid", [0, 1, 123, 2**32 - 1])
+@pytest.mark.parametrize("uid", [1, 123, 2**32 - 1])
 def test_agora_accepts_explicit_numeric_uid(uid):
     config = AgoraTransportConfig(channel_name="room", token="secret-token", uid=uid)
     assert config.uid == uid
     assert "secret-token" not in repr(config)
 
 
-def test_agora_defaults_to_automatic_uid():
-    config = AgoraTransportConfig(channel_name="room", token="test-token")
-    assert config.uid == 0
+def test_agora_requires_explicit_uid():
+    with pytest.raises(TypeError, match="uid"):
+        AgoraTransportConfig(channel_name="room", token="test-token")
 
 
-@pytest.mark.parametrize("uid", [-1, 2**32, True, 1.5, "123", None])
+@pytest.mark.parametrize("uid", [0, -1, 2**32, True, 1.5, "123", None])
 def test_agora_rejects_invalid_uid(uid):
     with pytest.raises(ValueError, match="uid"):
         AgoraTransportConfig(channel_name="room", token="test-token", uid=uid)

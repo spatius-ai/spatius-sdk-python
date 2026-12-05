@@ -43,41 +43,11 @@ def test_audio_input_and_interrupt_match_v3_wire_format():
     assert interrupt.SerializeToString() == bytes.fromhex("08063a030a0172")
 
 
-def test_conversation_events_use_v3_types_and_field_numbers():
-    assert {
-        name: message_pb2.MessageType.Value(name)
-        for name in (
-            "MESSAGE_CLIENT_USER_SPEAK_START",
-            "MESSAGE_CLIENT_TRIGGER_REACTION",
-            "MESSAGE_CLIENT_USER_SPEAK_END",
-            "MESSAGE_CLIENT_SET_EXPRESSION",
-        )
-    } == {
-        "MESSAGE_CLIENT_USER_SPEAK_START": 7,
-        "MESSAGE_CLIENT_TRIGGER_REACTION": 8,
-        "MESSAGE_CLIENT_USER_SPEAK_END": 9,
-        "MESSAGE_CLIENT_SET_EXPRESSION": 10,
-    }
-    envelope = _fields(message_pb2.Message)
-    assert {
-        name: envelope[name]
-        for name in (
-            "client_user_speak_start",
-            "client_trigger_reaction",
-            "client_user_speak_end",
-            "client_set_expression",
-        )
-    } == {
-        "client_user_speak_start": 8,
-        "client_trigger_reaction": 9,
-        "client_user_speak_end": 10,
-        "client_set_expression": 11,
-    }
+def test_set_expression_keeps_its_v3_wire_numbers():
+    assert message_pb2.MESSAGE_CLIENT_SET_EXPRESSION == 10
+    assert _fields(message_pb2.Message)["client_set_expression"] == 11
     assert _fields(message_pb2.Expression) == {"label": 1, "strength": 2}
     assert _fields(message_pb2.ClientSetExpression) == {"req_id": 1, "expressions": 2}
-    assert _fields(message_pb2.ClientTriggerReaction) == {"req_id": 1, "reactions": 2}
-    assert _fields(message_pb2.ClientUserSpeakStart) == {"req_id": 1}
-    assert _fields(message_pb2.ClientUserSpeakEnd) == {"req_id": 1}
     # strength is a plain float: an omitted value means zero on the wire
     expression = message_pb2.ClientSetExpression(
         req_id="r", expressions=[message_pb2.Expression(label="happy", strength=0.0)]
@@ -136,7 +106,7 @@ def test_motion_response_preserves_all_frame_values_and_metadata():
     }
 
 
-@pytest.mark.parametrize("uid", [0, 123, 2**32 - 1])
+@pytest.mark.parametrize("uid", [1, 123, 2**32 - 1])
 def test_agora_numeric_uid_is_preserved_in_transport_wire_format(uid):
     transport = message_pb2.TransportConfig(
         agora=message_pb2.AgoraTransportConfig(

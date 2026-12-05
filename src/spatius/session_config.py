@@ -118,13 +118,13 @@ class LiveKitTransportConfig:
 class AgoraTransportConfig:
     """Publish audio and motion to an Agora channel using a numeric UID.
 
-    ``uid`` must be from 0 through 4294967295. The default value of 0 asks Agora
-    to assign a UID. The token must authorize the selected channel and UID.
+    ``uid`` must be from 1 through 4294967295. The token must authorize the selected
+    channel and UID.
     """
 
     channel_name: str
     token: str = field(repr=False)
-    uid: int = 0
+    uid: int
 
     def __post_init__(self) -> None:
         _require_nonempty_string("channel_name", self.channel_name)
@@ -132,9 +132,9 @@ class AgoraTransportConfig:
         if (
             isinstance(self.uid, bool)
             or not isinstance(self.uid, int)
-            or not 0 <= self.uid <= 2**32 - 1
+            or not 1 <= self.uid <= 2**32 - 1
         ):
-            raise ValueError("uid must be an integer from 0 to 4294967295")
+            raise ValueError("uid must be an integer from 1 to 4294967295")
 
 
 TransportConfig = (

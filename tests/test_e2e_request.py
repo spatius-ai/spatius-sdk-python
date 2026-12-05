@@ -170,10 +170,7 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
 
         label = emotion or detail.default_emotion
         try:
-            # a full user turn: speech boundaries, then the reply's expression and audio
-            req_id = await session.user_speak_start()
-            await session.user_speak_end()
-            await session.set_expression([Expression(label, strength)])
+            req_id = await session.set_expression([Expression(label, strength)])
             sent_id = await self._send_audio_for_format(
                 session, audio_bytes, audio_format, chunk_size
             )

@@ -14,6 +14,7 @@ from websockets.http11 import Response
 from spatius import (
     AgoraTransportConfig,
     AudioFormat,
+    AvatarDetail,
     AvatarSDKError,
     AvatarSDKErrorCode,
     Expression,
@@ -419,7 +420,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         await session.close()
 
-    async def test_start_with_agora_sends_numeric_uid_including_default_zero(self):
+    async def test_start_with_agora_sends_numeric_uid(self):
         async def fake_connect(url, additional_headers=None, **_kwargs):
             return _FakeWebSocket(recv_messages=[_mk_confirm("server-conn")])
 
@@ -427,8 +428,8 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        for identity in ({}, {"uid": 123}, {"uid": 2**32 - 1}):
-            with self.subTest(identity=identity):
+        for uid in (1, 123, 2**32 - 1):
+            with self.subTest(uid=uid):
                 session = new_avatar_session(
                     ingress_endpoint_url="https://ingress.example.com",
                     console_endpoint_url="https://console.example.com",
@@ -436,7 +437,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                     avatar_id="avatar-1",
                     app_id="app-1",
                     transport=AgoraTransportConfig(
-                        channel_name="room", token="rtc-token", **identity
+                        channel_name="room", token="rtc-token", uid=uid
                     ),
                 )
                 session._session_token = "tok-1"
@@ -458,7 +459,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                     "agora",
                 )
                 config = first.client_configure_session.transport.agora
-                self.assertEqual(config.uid, identity.get("uid", 0))
+                self.assertEqual(config.uid, uid)
                 self.assertEqual(config.channel_name, "room")
                 self.assertEqual(config.token, "rtc-token")
                 await session.close()
@@ -802,18 +803,13 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(errors), 1)
         self.assertEqual(errors[0].code, AvatarSDKErrorCode.protocolError)
 
-    async def test_user_turn_events_share_one_req_id_in_order(self):
+    async def test_explicit_expression_and_audio_share_one_req_id(self):
         session = new_avatar_session(region="us-west")
         connection = _FakeWebSocket()
         session._connection = connection
         try:
-            req_id = await session.user_speak_start()
-            self.assertEqual(await session.user_speak_end(), req_id)
-            self.assertEqual(
-                await session.set_expression(
-                    [Expression("happy", 0.0), Expression("sad", 0.5)]
-                ),
-                req_id,
+            req_id = await session.set_expression(
+                [Expression("happy", 0.0), Expression("sad", 0.5)]
             )
             self.assertEqual(await session.send_audio(b"first"), req_id)
             self.assertEqual(await session.send_audio(b"", end=True), req_id)
@@ -823,8 +819,6 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 [(msg.type, msg.WhichOneof("data")) for msg in messages],
                 [
-                    (7, "client_user_speak_start"),
-                    (9, "client_user_speak_end"),
                     (10, "client_set_expression"),
                     (3, "client_audio_input"),
                     (3, "client_audio_input"),
@@ -836,50 +830,77 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                     for msg in messages
                 )
             )
-            expressions = messages[2].client_set_expression.expressions
+            expressions = messages[0].client_set_expression.expressions
             self.assertEqual(
                 [(e.label, e.strength) for e in expressions],
                 [("happy", 0.0), ("sad", 0.5)],
             )
             self.assertEqual(
-                [m.client_audio_input.end for m in messages[3:]], [False, True]
+                [m.client_audio_input.end for m in messages[1:]], [False, True]
             )
         finally:
             await session.close()
 
-    async def test_set_expression_opens_a_turn_without_user_speech_and_each_reply_needs_one(
-        self,
-    ):
+    async def test_concurrent_first_chunks_share_one_default_expression(self):
         session = new_avatar_session(region="us-west")
         connection = _FakeWebSocket()
         session._connection = connection
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def load_detail():
+            entered.set()
+            await release.wait()
+            return AvatarDetail(("calm",), "calm")
+
         try:
-            greeting = await session.set_expression([Expression("happy", 1.0)])
-            self.assertEqual(await session.send_audio(b"hello", end=True), greeting)
-            with self.assertRaises(ValueError):
-                await session.send_audio(b"no expression")
-            answer = await session.set_expression([Expression("neutral", 1.0)])
-            self.assertNotEqual(answer, greeting)
-            self.assertEqual(await session.send_audio(b"answer", end=True), answer)
-            self.assertEqual(len(connection.sent), 4)
+            with patch.object(
+                session, "get_avatar_detail", side_effect=load_detail
+            ) as lookup:
+                first = asyncio.create_task(session.send_audio(b"first"))
+                await entered.wait()
+                last = asyncio.create_task(session.send_audio(b"last", end=True))
+                release.set()
+                first_id, last_id = await asyncio.gather(first, last)
+                lookup.assert_awaited_once()
+            self.assertEqual(first_id, last_id)
+            expression, audio, final = map(
+                message_pb2.Message.FromString, connection.sent
+            )
+            selected = expression.client_set_expression
+            self.assertEqual(selected.req_id, first_id)
+            self.assertEqual(
+                [(e.label, e.strength) for e in selected.expressions], [("calm", 1.0)]
+            )
+            self.assertEqual(
+                [a.client_audio_input.audio for a in (audio, final)],
+                [b"first", b"last"],
+            )
         finally:
             await session.close()
 
-    async def test_out_of_order_events_and_invalid_expressions_raise_without_sending(
-        self,
-    ):
+    async def test_default_expression_lookup_failure_can_be_retried(self):
         session = new_avatar_session(region="us-west")
         connection = _FakeWebSocket()
         session._connection = connection
         try:
-            with self.assertRaises(ValueError):
-                await session.user_speak_end()
-            with self.assertRaises(ValueError):
-                await session.send_audio(b"no turn")
-            await session.user_speak_start()
-            with self.assertRaises(ValueError):
-                await session.set_expression([Expression("happy", 1.0)])
-            await session.user_speak_end()
+            with patch.object(
+                session,
+                "get_avatar_detail",
+                side_effect=[TimeoutError(), AvatarDetail(("calm",), "calm")],
+            ):
+                with self.assertRaises(TimeoutError):
+                    await session.send_audio(b"first", end=True)
+                self.assertEqual(connection.sent, [])
+                await session.send_audio(b"first", end=True)
+            self.assertEqual(len(connection.sent), 2)
+        finally:
+            await session.close()
+
+    async def test_invalid_and_duplicate_expression_events_raise_without_sending(self):
+        session = new_avatar_session(region="us-west")
+        connection = _FakeWebSocket()
+        session._connection = connection
+        try:
             for invalid in (
                 [],
                 [Expression("happy", 1.0), Expression("happy", 0.5)],
@@ -891,7 +912,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             await session.set_expression([Expression("happy", 1.0)])
             with self.assertRaises(ValueError):
                 await session.set_expression([Expression("sad", 1.0)])
-            self.assertEqual(len(connection.sent), 3)
+            self.assertEqual(len(connection.sent), 1)
         finally:
             await session.close()
 
@@ -909,7 +930,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ValueError):
                     Expression(label, strength)
 
-    async def test_interrupt_targets_the_latest_turn_and_the_next_reply_needs_an_expression(
+    async def test_interrupt_targets_the_latest_turn_and_allows_a_new_reply(
         self,
     ):
         session = new_avatar_session(region="us-west")
@@ -922,8 +943,6 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             interrupt = message_pb2.Message.FromString(connection.sent[-1])
             self.assertEqual(interrupt.type, message_pb2.MESSAGE_CLIENT_INTERRUPT)
             self.assertEqual(interrupt.client_interrupt.req_id, req_id)
-            with self.assertRaises(ValueError):
-                await session.send_audio(b"stale")
             self.assertNotEqual(
                 await session.set_expression([Expression("sad", 1.0)]), req_id
             )
@@ -938,7 +957,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         await session.close()
         self.assertTrue(connection._closed)
         self.assertIsNone(session._turn_req_id)
-        self.assertIsNone(session._turn_phase)
+        self.assertFalse(session._turn_open)
 
     async def test_start_raises_on_server_error_during_handshake(self):
         async def fake_connect(url, additional_headers=None, **_kwargs):
