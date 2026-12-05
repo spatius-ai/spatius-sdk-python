@@ -127,13 +127,25 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
             await session.init()
             self.assertEqual(detail_requests, [])
             self.assertEqual(await session.start(), "local-connection")
-            req_id = await session.set_expression([Expression("happy", 0.5)])
+            with self.assertRaises(ValueError):
+                await session.user_speak_end()
+            req_id = await session.user_speak_start()
+            with self.assertRaises(ValueError):
+                await session.send_audio(b"too early")
+            with self.assertRaises(ValueError):
+                await session.set_expression([Expression("happy", 0.5)])
+            self.assertEqual(await session.user_speak_end(), req_id)
+            self.assertEqual(
+                await session.set_expression([Expression("happy", 0.5)]), req_id
+            )
             self.assertEqual(await session.send_audio(b"\x01\x00" * 160), req_id)
             self.assertEqual(await session.send_audio(b"\x02\x00" * 160), req_id)
             self.assertEqual(await session.send_audio(b"", end=True), req_id)
             await asyncio.wait_for(completed.wait(), timeout=5)
             self.assertEqual(detail_requests, [])
-            next_id = await session.send_audio(b"\x03\x00" * 160)
+            next_id = await session.user_speak_start()
+            self.assertEqual(await session.user_speak_end(), next_id)
+            self.assertEqual(await session.send_audio(b"\x03\x00" * 160), next_id)
             self.assertNotEqual(next_id, req_id)
             self.assertEqual(await session.interrupt(), next_id)
             interrupt = await asyncio.wait_for(interrupted, timeout=5)
@@ -173,8 +185,12 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             turn_events,
             [
+                (message_pb2.MESSAGE_CLIENT_USER_SPEAK_START, req_id),
+                (message_pb2.MESSAGE_CLIENT_USER_SPEAK_END, req_id),
                 (message_pb2.MESSAGE_CLIENT_SET_EXPRESSION, req_id),
                 *[(message_pb2.MESSAGE_CLIENT_AUDIO_INPUT, req_id)] * 3,
+                (message_pb2.MESSAGE_CLIENT_USER_SPEAK_START, next_id),
+                (message_pb2.MESSAGE_CLIENT_USER_SPEAK_END, next_id),
                 (message_pb2.MESSAGE_CLIENT_SET_EXPRESSION, next_id),
                 (message_pb2.MESSAGE_CLIENT_AUDIO_INPUT, next_id),
                 (message_pb2.MESSAGE_CLIENT_INTERRUPT, next_id),

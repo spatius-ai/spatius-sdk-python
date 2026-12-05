@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rmessage.proto\x12\x07message\"\x82\x02\n\x0bMotionFrame\x12\x16\n\x04\x65xpr\x18\x01 \x03(\x02\x42\x02\x10\x01R\x04\x65xpr\x12\x1f\n\tbody_pose\x18\x02 \x03(\x02\x42\x02\x10\x01R\x08\x62odyPose\x12\x1d\n\x08jaw_pose\x18\x03 \x03(\x02\x42\x02\x10\x01R\x07jawPose\x12\x1a\n\x06\x65yelid\x18\x04 \x03(\x02\x42\x02\x10\x01R\x06\x65yelid\x12\x1f\n\tleye_pose\x18\x05 \x03(\x02\x42\x02\x10\x01R\x08leyePose\x12\x1f\n\treye_pose\x18\x06 \x03(\x02\x42\x02\x10\x01R\x08reyePose\x12+\n\x0f\x65motion_weights\x18\x07 \x03(\x02\x42\x02\x10\x01R\x0e\x65motionWeights\x12\x10\n\x03pbx\x18\x08 \x01(\x0cR\x03pbx\"E\n\x0fMotionAnimation\x12\x32\n\tkeyframes\x18\x01 \x03(\x0b\x32\x14.message.MotionFrameR\tkeyframes\"\x86\x03\n\x16\x43lientConfigureSession\x12*\n\x11\x61udio_sample_rate\x18\x01 \x01(\x05R\x0f\x61udioSampleRate\x12\x37\n\x0c\x61udio_format\x18\x02 \x01(\x0e\x32\x14.message.AudioFormatR\x0b\x61udioFormat\x12\x36\n\ttransport\x18\x03 \x01(\x0b\x32\x18.message.TransportConfigR\ttransport\x12S\n\x0c\x65xtra_params\x18\x04 \x03(\x0b\x32\x30.message.ClientConfigureSession.ExtraParamsEntryR\x0b\x65xtraParams\x12:\n\rtrace_context\x18\x05 \x01(\x0b\x32\x15.message.TraceContextR\x0ctraceContext\x1a>\n\x10\x45xtraParamsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x02\x38\x01\";\n\x14ServerConfirmSession\x12#\n\rconnection_id\x18\x01 \x01(\tR\x0c\x63onnectionId\"P\n\x0cTraceContext\x12 \n\x0btraceparent\x18\x01 \x01(\tR\x0btraceparent\x12\x1e\n\ntracestate\x18\x02 \x01(\tR\ntracestate\"Q\n\x10\x43lientAudioInput\x12\x15\n\x06req_id\x18\x01 \x01(\tR\x05reqId\x12\x10\n\x03\x65nd\x18\x02 \x01(\x08R\x03\x65nd\x12\x14\n\x05\x61udio\x18\x03 \x01(\x0cR\x05\x61udio\">\n\nExpression\x12\x14\n\x05label\x18\x01 \x01(\tR\x05label\x12\x1a\n\x08strength\x18\x02 \x01(\x02R\x08strength\"c\n\x13\x43lientSetExpression\x12\x15\n\x06req_id\x18\x01 \x01(\tR\x05reqId\x12\x35\n\x0b\x65xpressions\x18\x02 \x03(\x0b\x32\x13.message.ExpressionR\x0b\x65xpressions\"w\n\x0bServerError\x12#\n\rconnection_id\x18\x01 \x01(\tR\x0c\x63onnectionId\x12\x15\n\x06req_id\x18\x02 \x01(\tR\x05reqId\x12\x12\n\x04\x63ode\x18\x03 \x01(\x05R\x04\x63ode\x12\x18\n\x07message\x18\x04 \x01(\tR\x07message\"\x8f\x02\n\x14ServerResponseMotion\x12#\n\rconnection_id\x18\x01 \x01(\tR\x0c\x63onnectionId\x12\x15\n\x06req_id\x18\x02 \x01(\tR\x05reqId\x12\x10\n\x03\x65nd\x18\x03 \x01(\x08R\x03\x65nd\x12\x36\n\tanimation\x18\x04 \x01(\x0b\x32\x18.message.MotionAnimationR\tanimation\x12\x1b\n\tavatar_id\x18\x05 \x01(\tR\x08\x61vatarId\x12:\n\rtrace_context\x18\x06 \x01(\x0b\x32\x15.message.TraceContextR\x0ctraceContext\x12\x18\n\x07\x65motion\x18\x07 \x01(\tR\x07\x65motion\"(\n\x0f\x43lientInterrupt\x12\x15\n\x06req_id\x18\x01 \x01(\tR\x05reqId\"\xed\x04\n\x07Message\x12(\n\x04type\x18\x01 \x01(\x0e\x32\x14.message.MessageTypeR\x04type\x12[\n\x18\x63lient_configure_session\x18\x02 \x01(\x0b\x32\x1f.message.ClientConfigureSessionH\x00R\x16\x63lientConfigureSession\x12U\n\x16server_confirm_session\x18\x03 \x01(\x0b\x32\x1d.message.ServerConfirmSessionH\x00R\x14serverConfirmSession\x12I\n\x12\x63lient_audio_input\x18\x04 \x01(\x0b\x32\x19.message.ClientAudioInputH\x00R\x10\x63lientAudioInput\x12\x39\n\x0cserver_error\x18\x05 \x01(\x0b\x32\x14.message.ServerErrorH\x00R\x0bserverError\x12U\n\x16server_response_motion\x18\x06 \x01(\x0b\x32\x1d.message.ServerResponseMotionH\x00R\x14serverResponseMotion\x12\x45\n\x10\x63lient_interrupt\x18\x07 \x01(\x0b\x32\x18.message.ClientInterruptH\x00R\x0f\x63lientInterrupt\x12R\n\x15\x63lient_set_expression\x18\x0b \x01(\x0b\x32\x1c.message.ClientSetExpressionH\x00R\x13\x63lientSetExpressionB\x06\n\x04\x64\x61taJ\x04\x08\x08\x10\x0b\"\xd7\x01\n\x0fTransportConfig\x12\x41\n\twebsocket\x18\x01 \x01(\x0b\x32!.message.WebSocketTransportConfigH\x00R\twebsocket\x12;\n\x07livekit\x18\x02 \x01(\x0b\x32\x1f.message.LiveKitTransportConfigH\x00R\x07livekit\x12\x35\n\x05\x61gora\x18\x03 \x01(\x0b\x32\x1d.message.AgoraTransportConfigH\x00R\x05\x61goraB\r\n\x0b\x64\x65stination\"\x1a\n\x18WebSocketTransportConfig\"\xaf\x02\n\x16LiveKitTransportConfig\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12\x14\n\x05token\x18\x02 \x01(\tR\x05token\x12!\n\x0cidle_timeout\x18\x03 \x01(\x05R\x0bidleTimeout\x12%\n\x0e\x61gent_identity\x18\x04 \x01(\tR\ragentIdentity\x12_\n\x10\x65xtra_attributes\x18\x05 \x03(\x0b\x32\x34.message.LiveKitTransportConfig.ExtraAttributesEntryR\x0f\x65xtraAttributes\x1a\x42\n\x14\x45xtraAttributesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x02\x38\x01\"a\n\x14\x41goraTransportConfig\x12!\n\x0c\x63hannel_name\x18\x01 \x01(\tR\x0b\x63hannelName\x12\x14\n\x05token\x18\x02 \x01(\tR\x05token\x12\x10\n\x03uid\x18\x03 \x01(\rR\x03uid*\x95\x02\n\x0bMessageType\x12\x17\n\x13MESSAGE_UNSPECIFIED\x10\x00\x12$\n MESSAGE_CLIENT_CONFIGURE_SESSION\x10\x01\x12\"\n\x1eMESSAGE_SERVER_CONFIRM_SESSION\x10\x02\x12\x1e\n\x1aMESSAGE_CLIENT_AUDIO_INPUT\x10\x03\x12\x18\n\x14MESSAGE_SERVER_ERROR\x10\x04\x12\"\n\x1eMESSAGE_SERVER_RESPONSE_MOTION\x10\x05\x12\x1c\n\x18MESSAGE_CLIENT_INTERRUPT\x10\x06\x12!\n\x1dMESSAGE_CLIENT_SET_EXPRESSION\x10\n\"\x04\x08\x07\x10\t*D\n\x0b\x41udioFormat\x12\x1a\n\x16\x41UDIO_FORMAT_PCM_S16LE\x10\x00\x12\x19\n\x15\x41UDIO_FORMAT_OGG_OPUS\x10\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rmessage.proto\x12\x07message\"\x82\x02\n\x0bMotionFrame\x12\x16\n\x04\x65xpr\x18\x01 \x03(\x02\x42\x02\x10\x01R\x04\x65xpr\x12\x1f\n\tbody_pose\x18\x02 \x03(\x02\x42\x02\x10\x01R\x08\x62odyPose\x12\x1d\n\x08jaw_pose\x18\x03 \x03(\x02\x42\x02\x10\x01R\x07jawPose\x12\x1a\n\x06\x65yelid\x18\x04 \x03(\x02\x42\x02\x10\x01R\x06\x65yelid\x12\x1f\n\tleye_pose\x18\x05 \x03(\x02\x42\x02\x10\x01R\x08leyePose\x12\x1f\n\treye_pose\x18\x06 \x03(\x02\x42\x02\x10\x01R\x08reyePose\x12+\n\x0f\x65motion_weights\x18\x07 \x03(\x02\x42\x02\x10\x01R\x0e\x65motionWeights\x12\x10\n\x03pbx\x18\x08 \x01(\x0cR\x03pbx\"E\n\x0fMotionAnimation\x12\x32\n\tkeyframes\x18\x01 \x03(\x0b\x32\x14.message.MotionFrameR\tkeyframes\"\x86\x03\n\x16\x43lientConfigureSession\x12*\n\x11\x61udio_sample_rate\x18\x01 \x01(\x05R\x0f\x61udioSampleRate\x12\x37\n\x0c\x61udio_format\x18\x02 \x01(\x0e\x32\x14.message.AudioFormatR\x0b\x61udioFormat\x12\x36\n\ttransport\x18\x03 \x01(\x0b\x32\x18.message.TransportConfigR\ttransport\x12S\n\x0c\x65xtra_params\x18\x04 \x03(\x0b\x32\x30.message.ClientConfigureSession.ExtraParamsEntryR\x0b\x65xtraParams\x12:\n\rtrace_context\x18\x05 \x01(\x0b\x32\x15.message.TraceContextR\x0ctraceContext\x1a>\n\x10\x45xtraParamsEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x02\x38\x01\";\n\x14ServerConfirmSession\x12#\n\rconnection_id\x18\x01 \x01(\tR\x0c\x63onnectionId\"P\n\x0cTraceContext\x12 \n\x0btraceparent\x18\x01 \x01(\tR\x0btraceparent\x12\x1e\n\ntracestate\x18\x02 \x01(\tR\ntracestate\"Q\n\x10\x43lientAudioInput\x12\x15\n\x06req_id\x18\x01 \x01(\tR\x05reqId\x12\x10\n\x03\x65nd\x18\x02 \x01(\x08R\x03\x65nd\x12\x14\n\x05\x61udio\x18\x03 \x01(\x0cR\x05\x61udio\"-\n\x14\x43lientUserSpeakStart\x12\x15\n\x06req_id\x18\x01 \x01(\tR\x05reqId\"+\n\x12\x43lientUserSpeakEnd\x12\x15\n\x06req_id\x18\x01 \x01(\tR\x05reqId\">\n\nExpression\x12\x14\n\x05label\x18\x01 \x01(\tR\x05label\x12\x1a\n\x08strength\x18\x02 \x01(\x02R\x08strength\"c\n\x13\x43lientSetExpression\x12\x15\n\x06req_id\x18\x01 \x01(\tR\x05reqId\x12\x35\n\x0b\x65xpressions\x18\x02 \x03(\x0b\x32\x13.message.ExpressionR\x0b\x65xpressions\"w\n\x0bServerError\x12#\n\rconnection_id\x18\x01 \x01(\tR\x0c\x63onnectionId\x12\x15\n\x06req_id\x18\x02 \x01(\tR\x05reqId\x12\x12\n\x04\x63ode\x18\x03 \x01(\x05R\x04\x63ode\x12\x18\n\x07message\x18\x04 \x01(\tR\x07message\"\x8f\x02\n\x14ServerResponseMotion\x12#\n\rconnection_id\x18\x01 \x01(\tR\x0c\x63onnectionId\x12\x15\n\x06req_id\x18\x02 \x01(\tR\x05reqId\x12\x10\n\x03\x65nd\x18\x03 \x01(\x08R\x03\x65nd\x12\x36\n\tanimation\x18\x04 \x01(\x0b\x32\x18.message.MotionAnimationR\tanimation\x12\x1b\n\tavatar_id\x18\x05 \x01(\tR\x08\x61vatarId\x12:\n\rtrace_context\x18\x06 \x01(\x0b\x32\x15.message.TraceContextR\x0ctraceContext\x12\x18\n\x07\x65motion\x18\x07 \x01(\tR\x07\x65motion\"(\n\x0f\x43lientInterrupt\x12\x15\n\x06req_id\x18\x01 \x01(\tR\x05reqId\"\x97\x06\n\x07Message\x12(\n\x04type\x18\x01 \x01(\x0e\x32\x14.message.MessageTypeR\x04type\x12[\n\x18\x63lient_configure_session\x18\x02 \x01(\x0b\x32\x1f.message.ClientConfigureSessionH\x00R\x16\x63lientConfigureSession\x12U\n\x16server_confirm_session\x18\x03 \x01(\x0b\x32\x1d.message.ServerConfirmSessionH\x00R\x14serverConfirmSession\x12I\n\x12\x63lient_audio_input\x18\x04 \x01(\x0b\x32\x19.message.ClientAudioInputH\x00R\x10\x63lientAudioInput\x12\x39\n\x0cserver_error\x18\x05 \x01(\x0b\x32\x14.message.ServerErrorH\x00R\x0bserverError\x12U\n\x16server_response_motion\x18\x06 \x01(\x0b\x32\x1d.message.ServerResponseMotionH\x00R\x14serverResponseMotion\x12\x45\n\x10\x63lient_interrupt\x18\x07 \x01(\x0b\x32\x18.message.ClientInterruptH\x00R\x0f\x63lientInterrupt\x12V\n\x17\x63lient_user_speak_start\x18\x08 \x01(\x0b\x32\x1d.message.ClientUserSpeakStartH\x00R\x14\x63lientUserSpeakStart\x12P\n\x15\x63lient_user_speak_end\x18\n \x01(\x0b\x32\x1b.message.ClientUserSpeakEndH\x00R\x12\x63lientUserSpeakEnd\x12R\n\x15\x63lient_set_expression\x18\x0b \x01(\x0b\x32\x1c.message.ClientSetExpressionH\x00R\x13\x63lientSetExpressionB\x06\n\x04\x64\x61taJ\x04\x08\t\x10\n\"\xd7\x01\n\x0fTransportConfig\x12\x41\n\twebsocket\x18\x01 \x01(\x0b\x32!.message.WebSocketTransportConfigH\x00R\twebsocket\x12;\n\x07livekit\x18\x02 \x01(\x0b\x32\x1f.message.LiveKitTransportConfigH\x00R\x07livekit\x12\x35\n\x05\x61gora\x18\x03 \x01(\x0b\x32\x1d.message.AgoraTransportConfigH\x00R\x05\x61goraB\r\n\x0b\x64\x65stination\"\x1a\n\x18WebSocketTransportConfig\"\xaf\x02\n\x16LiveKitTransportConfig\x12\x10\n\x03url\x18\x01 \x01(\tR\x03url\x12\x14\n\x05token\x18\x02 \x01(\tR\x05token\x12!\n\x0cidle_timeout\x18\x03 \x01(\x05R\x0bidleTimeout\x12%\n\x0e\x61gent_identity\x18\x04 \x01(\tR\ragentIdentity\x12_\n\x10\x65xtra_attributes\x18\x05 \x03(\x0b\x32\x34.message.LiveKitTransportConfig.ExtraAttributesEntryR\x0f\x65xtraAttributes\x1a\x42\n\x14\x45xtraAttributesEntry\x12\x10\n\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n\x05value\x18\x02 \x01(\tR\x05value:\x02\x38\x01\"a\n\x14\x41goraTransportConfig\x12!\n\x0c\x63hannel_name\x18\x01 \x01(\tR\x0b\x63hannelName\x12\x14\n\x05token\x18\x02 \x01(\tR\x05token\x12\x10\n\x03uid\x18\x03 \x01(\rR\x03uid*\xdd\x02\n\x0bMessageType\x12\x17\n\x13MESSAGE_UNSPECIFIED\x10\x00\x12$\n MESSAGE_CLIENT_CONFIGURE_SESSION\x10\x01\x12\"\n\x1eMESSAGE_SERVER_CONFIRM_SESSION\x10\x02\x12\x1e\n\x1aMESSAGE_CLIENT_AUDIO_INPUT\x10\x03\x12\x18\n\x14MESSAGE_SERVER_ERROR\x10\x04\x12\"\n\x1eMESSAGE_SERVER_RESPONSE_MOTION\x10\x05\x12\x1c\n\x18MESSAGE_CLIENT_INTERRUPT\x10\x06\x12#\n\x1fMESSAGE_CLIENT_USER_SPEAK_START\x10\x07\x12!\n\x1dMESSAGE_CLIENT_USER_SPEAK_END\x10\t\x12!\n\x1dMESSAGE_CLIENT_SET_EXPRESSION\x10\n\"\x04\x08\x08\x10\x08*D\n\x0b\x41udioFormat\x12\x1a\n\x16\x41UDIO_FORMAT_PCM_S16LE\x10\x00\x12\x19\n\x15\x41UDIO_FORMAT_OGG_OPUS\x10\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -49,10 +49,10 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_CLIENTCONFIGURESESSION_EXTRAPARAMSENTRY']._serialized_options = b'8\001'
   _globals['_LIVEKITTRANSPORTCONFIG_EXTRAATTRIBUTESENTRY']._loaded_options = None
   _globals['_LIVEKITTRANSPORTCONFIG_EXTRAATTRIBUTESENTRY']._serialized_options = b'8\001'
-  _globals['_MESSAGETYPE']._serialized_start=2855
-  _globals['_MESSAGETYPE']._serialized_end=3132
-  _globals['_AUDIOFORMAT']._serialized_start=3134
-  _globals['_AUDIOFORMAT']._serialized_end=3202
+  _globals['_MESSAGETYPE']._serialized_start=3117
+  _globals['_MESSAGETYPE']._serialized_end=3466
+  _globals['_AUDIOFORMAT']._serialized_start=3468
+  _globals['_AUDIOFORMAT']._serialized_end=3536
   _globals['_MOTIONFRAME']._serialized_start=27
   _globals['_MOTIONFRAME']._serialized_end=285
   _globals['_MOTIONANIMATION']._serialized_start=287
@@ -67,26 +67,30 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_TRACECONTEXT']._serialized_end=892
   _globals['_CLIENTAUDIOINPUT']._serialized_start=894
   _globals['_CLIENTAUDIOINPUT']._serialized_end=975
-  _globals['_EXPRESSION']._serialized_start=977
-  _globals['_EXPRESSION']._serialized_end=1039
-  _globals['_CLIENTSETEXPRESSION']._serialized_start=1041
-  _globals['_CLIENTSETEXPRESSION']._serialized_end=1140
-  _globals['_SERVERERROR']._serialized_start=1142
-  _globals['_SERVERERROR']._serialized_end=1261
-  _globals['_SERVERRESPONSEMOTION']._serialized_start=1264
-  _globals['_SERVERRESPONSEMOTION']._serialized_end=1535
-  _globals['_CLIENTINTERRUPT']._serialized_start=1537
-  _globals['_CLIENTINTERRUPT']._serialized_end=1577
-  _globals['_MESSAGE']._serialized_start=1580
-  _globals['_MESSAGE']._serialized_end=2201
-  _globals['_TRANSPORTCONFIG']._serialized_start=2204
-  _globals['_TRANSPORTCONFIG']._serialized_end=2419
-  _globals['_WEBSOCKETTRANSPORTCONFIG']._serialized_start=2421
-  _globals['_WEBSOCKETTRANSPORTCONFIG']._serialized_end=2447
-  _globals['_LIVEKITTRANSPORTCONFIG']._serialized_start=2450
-  _globals['_LIVEKITTRANSPORTCONFIG']._serialized_end=2753
-  _globals['_LIVEKITTRANSPORTCONFIG_EXTRAATTRIBUTESENTRY']._serialized_start=2687
-  _globals['_LIVEKITTRANSPORTCONFIG_EXTRAATTRIBUTESENTRY']._serialized_end=2753
-  _globals['_AGORATRANSPORTCONFIG']._serialized_start=2755
-  _globals['_AGORATRANSPORTCONFIG']._serialized_end=2852
+  _globals['_CLIENTUSERSPEAKSTART']._serialized_start=977
+  _globals['_CLIENTUSERSPEAKSTART']._serialized_end=1022
+  _globals['_CLIENTUSERSPEAKEND']._serialized_start=1024
+  _globals['_CLIENTUSERSPEAKEND']._serialized_end=1067
+  _globals['_EXPRESSION']._serialized_start=1069
+  _globals['_EXPRESSION']._serialized_end=1131
+  _globals['_CLIENTSETEXPRESSION']._serialized_start=1133
+  _globals['_CLIENTSETEXPRESSION']._serialized_end=1232
+  _globals['_SERVERERROR']._serialized_start=1234
+  _globals['_SERVERERROR']._serialized_end=1353
+  _globals['_SERVERRESPONSEMOTION']._serialized_start=1356
+  _globals['_SERVERRESPONSEMOTION']._serialized_end=1627
+  _globals['_CLIENTINTERRUPT']._serialized_start=1629
+  _globals['_CLIENTINTERRUPT']._serialized_end=1669
+  _globals['_MESSAGE']._serialized_start=1672
+  _globals['_MESSAGE']._serialized_end=2463
+  _globals['_TRANSPORTCONFIG']._serialized_start=2466
+  _globals['_TRANSPORTCONFIG']._serialized_end=2681
+  _globals['_WEBSOCKETTRANSPORTCONFIG']._serialized_start=2683
+  _globals['_WEBSOCKETTRANSPORTCONFIG']._serialized_end=2709
+  _globals['_LIVEKITTRANSPORTCONFIG']._serialized_start=2712
+  _globals['_LIVEKITTRANSPORTCONFIG']._serialized_end=3015
+  _globals['_LIVEKITTRANSPORTCONFIG_EXTRAATTRIBUTESENTRY']._serialized_start=2949
+  _globals['_LIVEKITTRANSPORTCONFIG_EXTRAATTRIBUTESENTRY']._serialized_end=3015
+  _globals['_AGORATRANSPORTCONFIG']._serialized_start=3017
+  _globals['_AGORATRANSPORTCONFIG']._serialized_end=3114
 # @@protoc_insertion_point(module_scope)

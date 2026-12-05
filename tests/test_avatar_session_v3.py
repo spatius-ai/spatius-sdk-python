@@ -949,6 +949,22 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         finally:
             await session.close()
 
+    async def test_speech_start_supersedes_reply_and_interrupt_clears_listening(self):
+        session = new_avatar_session(region="us-west")
+        session._connection = _FakeWebSocket()
+        try:
+            previous = await session.set_expression([Expression("happy", 1.0)])
+            await session.send_audio(b"first")
+            listening = await session.user_speak_start()
+            self.assertNotEqual(previous, listening)
+            self.assertEqual(await session.interrupt(), listening)
+            with self.assertRaises(ValueError):
+                await session.user_speak_end()
+            fresh = await session.set_expression([Expression("sad", 0.5)])
+            self.assertNotIn(fresh, (previous, listening))
+        finally:
+            await session.close()
+
     async def test_close_clears_the_turn(self):
         session = new_avatar_session(region="us-west")
         connection = _FakeWebSocket()
@@ -957,7 +973,8 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         await session.close()
         self.assertTrue(connection._closed)
         self.assertIsNone(session._turn_req_id)
-        self.assertFalse(session._turn_open)
+        with self.assertRaises(ValueError):
+            await session.user_speak_end()
 
     async def test_start_raises_on_server_error_during_handshake(self):
         async def fake_connect(url, additional_headers=None, **_kwargs):

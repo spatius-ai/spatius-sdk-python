@@ -7,6 +7,7 @@ import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import Enum, auto
 from typing import Any, Optional
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
@@ -51,6 +52,13 @@ INGRESS_WEBSOCKET_PATH = "/websocket"
 HANDSHAKE_TIMEOUT_S = 10.0
 
 logger = logging.getLogger(__name__)
+
+
+class _TurnPhase(Enum):
+    IDLE = auto()
+    LISTENING = auto()
+    AWAITING_EXPRESSION = auto()
+    REPLYING = auto()
 
 
 def _detect_headers_kwarg() -> str:
@@ -260,7 +268,7 @@ class AvatarSession:
         self._connection: Optional[Any] = None
         # Every event and audio packet of a conversation turn shares its req_id.
         self._turn_req_id: Optional[str] = None
-        self._turn_open = False
+        self._turn_phase = _TurnPhase.IDLE
         self._turn_lock = asyncio.Lock()
         self._audio_encoder: Optional[OggOpusStreamEncoder] = None
         self._read_task: Optional[asyncio.Task] = None
@@ -738,6 +746,43 @@ class AvatarSession:
         if is_last:
             self._finish_request_telemetry(req_id, end_reason="animation_end")
 
+    async def user_speak_start(self) -> str:
+        """Start a user turn, interrupting any previous reply. Return the new turn ID."""
+        async with self._turn_lock:
+            req_id = generate_log_id()
+            msg = message_pb2.Message(type=message_pb2.MESSAGE_CLIENT_USER_SPEAK_START)
+            msg.client_user_speak_start.req_id = req_id
+            await self._send_turn_event(msg, req_id, "send user speak start")
+            self._finish_request_telemetry(self._turn_req_id, end_reason="superseded")
+            self._turn_req_id = req_id
+            self._turn_phase = _TurnPhase.LISTENING
+            self._audio_encoder = None
+            return req_id
+
+    async def user_speak_end(self) -> str:
+        """End the user's speech. The expression and reply audio will reuse this turn ID."""
+        async with self._turn_lock:
+            req_id = self._turn_req_id
+            if self._turn_phase is not _TurnPhase.LISTENING or req_id is None:
+                raise ValueError("user_speak_end must follow user_speak_start")
+            msg = message_pb2.Message(type=message_pb2.MESSAGE_CLIENT_USER_SPEAK_END)
+            msg.client_user_speak_end.req_id = req_id
+            await self._send_turn_event(msg, req_id, "send user speak end")
+            self._turn_phase = _TurnPhase.AWAITING_EXPRESSION
+            return req_id
+
+    async def _send_turn_event(
+        self, msg: message_pb2.Message, req_id: str, action: str
+    ) -> None:
+        if self._connection is None:
+            raise ValueError("WebSocket connection is not established")
+        try:
+            await self._connection.send(msg.SerializeToString())
+        except Exception as e:
+            raise self._build_transport_error(
+                e, phase="websocket_send", action=action, req_id=req_id
+            ) from e
+
     async def set_expression(self, expressions: Sequence[Expression]) -> str:
         """Open a reply with an explicit expression and return its request ID.
 
@@ -747,14 +792,16 @@ class AvatarSession:
         """
         selected = validate_expressions(expressions)
         async with self._turn_lock:
-            if self._turn_open:
+            if self._turn_phase is _TurnPhase.LISTENING:
+                raise ValueError("call user_speak_end before set_expression")
+            if self._turn_phase is _TurnPhase.REPLYING:
                 raise ValueError("the current turn already has an expression")
             return await self._start_reply(selected)
 
     async def _start_reply(self, expressions: Sequence[Expression]) -> str:
-        if self._connection is None:
-            raise ValueError("WebSocket connection is not established")
-        req_id = generate_log_id()
+        req_id = self._turn_req_id
+        if self._turn_phase is not _TurnPhase.AWAITING_EXPRESSION or req_id is None:
+            req_id = generate_log_id()
         msg = message_pb2.Message()
         msg.type = message_pb2.MESSAGE_CLIENT_SET_EXPRESSION
         msg.client_set_expression.req_id = req_id
@@ -762,14 +809,9 @@ class AvatarSession:
             msg.client_set_expression.expressions.add(
                 label=expression.label, strength=expression.strength
             )
-        try:
-            await self._connection.send(msg.SerializeToString())
-        except Exception as e:
-            raise self._build_transport_error(
-                e, phase="websocket_send", action="send expression", req_id=req_id
-            ) from e
+        await self._send_turn_event(msg, req_id, "send expression")
         self._turn_req_id = req_id
-        self._turn_open = True
+        self._turn_phase = _TurnPhase.REPLYING
         return req_id
 
     async def send_audio(self, audio: bytes, end: bool = False) -> str:
@@ -799,7 +841,9 @@ class AvatarSession:
             if self._connection is None:
                 raise ValueError("WebSocket connection is not established")
             req_id = self._turn_req_id
-            if not self._turn_open or req_id is None:
+            if self._turn_phase is _TurnPhase.LISTENING:
+                raise ValueError("call user_speak_end before sending reply audio")
+            if self._turn_phase is not _TurnPhase.REPLYING or req_id is None:
                 detail = await self.get_avatar_detail()
                 req_id = await self._start_reply(
                     [Expression(detail.default_emotion, 1.0)]
@@ -850,8 +894,8 @@ class AvatarSession:
             if encoded_stream is not None:
                 self._notify_encoded_audio(req_id, encoded_stream)
 
-            self._turn_open = not end
             if end:
+                self._turn_phase = _TurnPhase.IDLE
                 self._audio_encoder = None
 
             return req_id
@@ -942,7 +986,7 @@ class AvatarSession:
             self._finish_request_telemetry(req_id, end_reason="interrupted")
 
             # the next reply needs a new turn
-            self._turn_open = False
+            self._turn_phase = _TurnPhase.IDLE
             self._audio_encoder = None
 
             return req_id
@@ -978,7 +1022,7 @@ class AvatarSession:
 
         self._audio_encoder = None
         self._turn_req_id = None
-        self._turn_open = False
+        self._turn_phase = _TurnPhase.IDLE
 
         if self._read_task is not None:
             # If we're calling close() from inside the read task itself (e.g. the
