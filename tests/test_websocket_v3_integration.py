@@ -129,12 +129,26 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await session.start(), "local-connection")
             with self.assertRaises(ValueError):
                 await session.user_speak_end()
-            req_id = await session.user_speak_start()
-            with self.assertRaises(ValueError):
-                await session.send_audio(b"too early")
-            with self.assertRaises(ValueError):
-                await session.set_expression("happy")
+            replaced_id = await session.user_speak_start()
+            with self.assertLogs("spatius.avatar_session", level="WARNING") as warnings:
+                req_id = await session.user_speak_start()
+            self.assertNotEqual(req_id, replaced_id)
+            self.assertEqual(len(warnings.records), 1)
+            self.assertIn(f"req_id={replaced_id}", warnings.output[0])
+            self.assertIn("ASR", warnings.output[0])
+            for call, action in (
+                ("send_audio", session.send_audio(b"too early")),
+                ("set_expression", session.set_expression("happy")),
+            ):
+                with self.assertRaises(ValueError) as rejected:
+                    await action
+                for field in (call, "state=listening", f"req_id={req_id}", "user_speak_end()"):
+                    self.assertIn(field, str(rejected.exception))
             self.assertEqual(await session.user_speak_end(), req_id)
+            with self.assertRaises(ValueError) as rejected:
+                await session.user_speak_end()
+            for field in ("user_speak_end", "state=awaiting_expression", f"req_id={req_id}", "send_audio()"):
+                self.assertIn(field, str(rejected.exception))
             self.assertEqual(
                 await session.set_expression("happy"), req_id
             )
@@ -185,6 +199,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             turn_events,
             [
+                (message_pb2.MESSAGE_CLIENT_USER_SPEAK_START, replaced_id),
                 (message_pb2.MESSAGE_CLIENT_USER_SPEAK_START, req_id),
                 (message_pb2.MESSAGE_CLIENT_USER_SPEAK_END, req_id),
                 (message_pb2.MESSAGE_CLIENT_SET_EXPRESSION, req_id),

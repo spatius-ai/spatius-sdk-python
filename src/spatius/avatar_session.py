@@ -744,10 +744,22 @@ class AvatarSession:
         if is_last:
             self._finish_request_telemetry(req_id, end_reason="animation_end")
 
+    def _turn_order_error(self, call: str, expected: str) -> ValueError:
+        return ValueError(
+            f"{call}(): state={self._turn_phase.name.lower()}, "
+            f"req_id={self._turn_req_id or '<none>'}; {expected}"
+        )
+
     async def user_speak_start(self) -> str:
         """Start a user turn, interrupting any previous reply. Return the new turn ID."""
         async with self._turn_lock:
             req_id = generate_log_id()
+            if self._turn_phase is _TurnPhase.LISTENING:
+                logger.warning(
+                    "user_speak_start(): restarting listening, replacing req_id=%s; "
+                    "check whether ASR reported speech start twice",
+                    self._turn_req_id,
+                )
             msg = message_pb2.Message(type=message_pb2.MESSAGE_CLIENT_USER_SPEAK_START)
             msg.client_user_speak_start.req_id = req_id
             await self._send_turn_event(msg, req_id, "send user speak start")
@@ -762,7 +774,10 @@ class AvatarSession:
         async with self._turn_lock:
             req_id = self._turn_req_id
             if self._turn_phase is not _TurnPhase.LISTENING or req_id is None:
-                raise ValueError("user_speak_end must follow user_speak_start")
+                expected = "call user_speak_start() before ending speech"
+                if self._turn_phase is _TurnPhase.AWAITING_EXPRESSION:
+                    expected = "speech already ended; call set_expression() or send_audio()"
+                raise self._turn_order_error("user_speak_end", expected)
             msg = message_pb2.Message(type=message_pb2.MESSAGE_CLIENT_USER_SPEAK_END)
             msg.client_user_speak_end.req_id = req_id
             await self._send_turn_event(msg, req_id, "send user speak end")
@@ -790,9 +805,9 @@ class AvatarSession:
         """
         async with self._turn_lock:
             if self._turn_phase is _TurnPhase.LISTENING:
-                raise ValueError("call user_speak_end before set_expression")
+                raise self._turn_order_error("set_expression", "call user_speak_end() first")
             if self._turn_phase is _TurnPhase.REPLYING:
-                raise ValueError("the current turn already has an expression")
+                raise self._turn_order_error("set_expression", "continue the reply with send_audio()")
             return await self._start_reply(*labels)
 
     async def _start_reply(self, *labels: str) -> str:
@@ -843,7 +858,7 @@ class AvatarSession:
                 raise ValueError("WebSocket connection is not established")
             req_id = self._turn_req_id
             if self._turn_phase is _TurnPhase.LISTENING:
-                raise ValueError("call user_speak_end before sending reply audio")
+                raise self._turn_order_error("send_audio", "call user_speak_end() first")
             if self._turn_phase is not _TurnPhase.REPLYING or req_id is None:
                 detail = await self.get_avatar_detail()
                 req_id = await self._start_reply(detail.default_emotion)

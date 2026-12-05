@@ -932,7 +932,16 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         try:
             previous = await session.set_expression("happy")
             await session.send_audio(b"first")
-            listening = await session.user_speak_start()
+            with self.assertNoLogs("spatius.avatar_session", level="WARNING"):
+                listening = await session.user_speak_start()
+            self.assertEqual(
+                [message_pb2.Message.FromString(data).type for data in session._connection.sent],
+                [
+                    message_pb2.MESSAGE_CLIENT_SET_EXPRESSION,
+                    message_pb2.MESSAGE_CLIENT_AUDIO_INPUT,
+                    message_pb2.MESSAGE_CLIENT_USER_SPEAK_START,
+                ],
+            )
             self.assertNotEqual(previous, listening)
             self.assertEqual(await session.interrupt(), listening)
             with self.assertRaises(ValueError):
