@@ -48,12 +48,12 @@ def test_set_expression_keeps_its_v3_wire_numbers():
     assert _fields(message_pb2.Message)["client_set_expression"] == 11
     assert _fields(message_pb2.Expression) == {"label": 1, "strength": 2}
     assert _fields(message_pb2.ClientSetExpression) == {"req_id": 1, "expressions": 2}
-    # strength is a plain float: an omitted value means zero on the wire
+    # The SDK explicitly encodes full strength for every selected label.
     expression = message_pb2.ClientSetExpression(
-        req_id="r", expressions=[message_pb2.Expression(label="happy", strength=0.0)]
+        req_id="r", expressions=[message_pb2.Expression(label="happy", strength=1.0)]
     )
     decoded = message_pb2.ClientSetExpression.FromString(expression.SerializeToString())
-    assert [(e.label, e.strength) for e in decoded.expressions] == [("happy", 0.0)]
+    assert [(e.label, e.strength) for e in decoded.expressions] == [("happy", 1.0)]
 
 
 def test_motion_response_preserves_all_frame_values_and_metadata():

@@ -8,7 +8,6 @@ from opentelemetry.sdk.trace.export import SpanExportResult
 
 import spatius.telemetry as telemetry
 from spatius import (
-    Expression,
     AvatarSession,
     SessionConfig,
     configure_telemetry,
@@ -215,7 +214,7 @@ class TestTracePropagation(unittest.IsolatedAsyncioTestCase):
             with patch("spatius.avatar_session.websockets.connect", new=fake_connect):
                 await session.start()
 
-            await session.set_expression([Expression("happy", 1.0)])
+            await session.set_expression("happy")
             req_id = await session.send_audio(b"first", end=False)
             await session.send_audio(b"second", end=True)
 

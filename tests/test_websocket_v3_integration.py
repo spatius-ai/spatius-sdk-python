@@ -3,7 +3,7 @@ import unittest
 
 from aiohttp import WSMsgType, web
 
-from spatius import Expression, new_avatar_session
+from spatius import new_avatar_session
 from spatius.proto.generated import message_pb2
 
 
@@ -133,10 +133,10 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await session.send_audio(b"too early")
             with self.assertRaises(ValueError):
-                await session.set_expression([Expression("happy", 0.5)])
+                await session.set_expression("happy")
             self.assertEqual(await session.user_speak_end(), req_id)
             self.assertEqual(
-                await session.set_expression([Expression("happy", 0.5)]), req_id
+                await session.set_expression("happy"), req_id
             )
             self.assertEqual(await session.send_audio(b"\x01\x00" * 160), req_id)
             self.assertEqual(await session.send_audio(b"\x02\x00" * 160), req_id)
@@ -204,7 +204,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
             if packet.type == message_pb2.MESSAGE_CLIENT_SET_EXPRESSION
         ]
         self.assertEqual(
-            selections, [[("happy", 0.5)], [("neutral", 1.0)], [("neutral", 1.0)]]
+            selections, [[("happy", 1.0)], [("neutral", 1.0)], [("neutral", 1.0)]]
         )
         audio = [
             packet.client_audio_input

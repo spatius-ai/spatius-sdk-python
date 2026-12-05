@@ -17,7 +17,6 @@ from spatius import (
     AvatarDetail,
     AvatarSDKError,
     AvatarSDKErrorCode,
-    Expression,
     LiveKitTransportConfig,
     OggOpusEncoderConfig,
     SessionTokenError,
@@ -588,7 +587,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         fake_ws: _FakeWebSocket = session._connection  # type: ignore[assignment]
         pre_encoded = b"OggS-pre-encoded"
-        await session.set_expression([Expression("happy", 1.0)])
+        await session.set_expression("happy")
         req_id = await session.send_audio(pre_encoded, end=True)
 
         audio_msg = message_pb2.Message()
@@ -636,7 +635,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         fake_ws: _FakeWebSocket = session._connection  # type: ignore[assignment]
         pcm_frame = b"\x00\x00" * 480
-        await session.set_expression([Expression("happy", 1.0)])
+        await session.set_expression("happy")
         req_id = await session.send_audio(pcm_frame, end=True)
 
         audio_msg = message_pb2.Message()
@@ -683,7 +682,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         ):
             await session.start()
 
-        await session.set_expression([Expression("happy", 1.0)])
+        await session.set_expression("happy")
         with self.assertLogs("spatius.avatar_session", level="ERROR") as logs:
             await session.send_audio(b"\x00\x00" * 480, end=True)
 
@@ -722,7 +721,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         fake_ws: _FakeWebSocket = session._connection  # type: ignore[assignment]
 
-        await session.set_expression([Expression("happy", 0.5)])
+        await session.set_expression("happy")
         req_id = await session.send_audio(b"\x00\x00" * 100, end=False)
         self.assertEqual(len(fake_ws.sent), 2)
 
@@ -808,9 +807,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         connection = _FakeWebSocket()
         session._connection = connection
         try:
-            req_id = await session.set_expression(
-                [Expression("happy", 0.0), Expression("sad", 0.5)]
-            )
+            req_id = await session.set_expression("happy", "sad")
             self.assertEqual(await session.send_audio(b"first"), req_id)
             self.assertEqual(await session.send_audio(b"", end=True), req_id)
             messages = [
@@ -833,7 +830,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             expressions = messages[0].client_set_expression.expressions
             self.assertEqual(
                 [(e.label, e.strength) for e in expressions],
-                [("happy", 0.0), ("sad", 0.5)],
+                [("happy", 1.0), ("sad", 1.0)],
             )
             self.assertEqual(
                 [m.client_audio_input.end for m in messages[1:]], [False, True]
@@ -901,34 +898,16 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         connection = _FakeWebSocket()
         session._connection = connection
         try:
-            for invalid in (
-                [],
-                [Expression("happy", 1.0), Expression("happy", 0.5)],
-                "happy",
-            ):
+            for invalid in ((), ("",), ("happy", "happy"), ("happy", 0.5)):
                 with self.subTest(expressions=invalid):
                     with self.assertRaises(ValueError):
-                        await session.set_expression(invalid)  # type: ignore[arg-type]
-            await session.set_expression([Expression("happy", 1.0)])
+                        await session.set_expression(*invalid)  # type: ignore[arg-type]
+            await session.set_expression("happy")
             with self.assertRaises(ValueError):
-                await session.set_expression([Expression("sad", 1.0)])
+                await session.set_expression("sad")
             self.assertEqual(len(connection.sent), 1)
         finally:
             await session.close()
-
-    def test_expression_validates_label_and_strength(self):
-        self.assertEqual(Expression("happy", 0).strength, 0.0)
-        self.assertAlmostEqual(Expression("happy", 0.1).strength, 0.1, places=6)
-        for label, strength in (
-            ("", 0.5),
-            ("happy", -0.01),
-            ("happy", 1.01),
-            ("happy", float("nan")),
-            ("happy", True),
-        ):
-            with self.subTest(label=label, strength=strength):
-                with self.assertRaises(ValueError):
-                    Expression(label, strength)
 
     async def test_interrupt_targets_the_latest_turn_and_allows_a_new_reply(
         self,
@@ -937,15 +916,13 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         connection = _FakeWebSocket()
         session._connection = connection
         try:
-            req_id = await session.set_expression([Expression("happy", 1.0)])
+            req_id = await session.set_expression("happy")
             await session.send_audio(b"first")
             self.assertEqual(await session.interrupt(), req_id)
             interrupt = message_pb2.Message.FromString(connection.sent[-1])
             self.assertEqual(interrupt.type, message_pb2.MESSAGE_CLIENT_INTERRUPT)
             self.assertEqual(interrupt.client_interrupt.req_id, req_id)
-            self.assertNotEqual(
-                await session.set_expression([Expression("sad", 1.0)]), req_id
-            )
+            self.assertNotEqual(await session.set_expression("sad"), req_id)
         finally:
             await session.close()
 
@@ -953,14 +930,14 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         session = new_avatar_session(region="us-west")
         session._connection = _FakeWebSocket()
         try:
-            previous = await session.set_expression([Expression("happy", 1.0)])
+            previous = await session.set_expression("happy")
             await session.send_audio(b"first")
             listening = await session.user_speak_start()
             self.assertNotEqual(previous, listening)
             self.assertEqual(await session.interrupt(), listening)
             with self.assertRaises(ValueError):
                 await session.user_speak_end()
-            fresh = await session.set_expression([Expression("sad", 0.5)])
+            fresh = await session.set_expression("sad")
             self.assertNotIn(fresh, (previous, listening))
         finally:
             await session.close()
@@ -969,7 +946,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         session = new_avatar_session(region="us-west")
         connection = _FakeWebSocket()
         session._connection = connection
-        await session.set_expression([Expression("happy", 0.5)])
+        await session.set_expression("happy")
         await session.close()
         self.assertTrue(connection._closed)
         self.assertIsNone(session._turn_req_id)

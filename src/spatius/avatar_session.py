@@ -5,7 +5,6 @@ import inspect
 import json
 import logging
 import time
-from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Any, Optional
@@ -18,7 +17,6 @@ from .audio_encoder import OggOpusStreamEncoder
 from .avatar_detail import AvatarDetail, fetch_avatar_detail
 from .bootstrap import resolve_region_with_cache_info
 from .errors import AvatarSDKError, AvatarSDKErrorCode, SessionTokenError
-from .expression import Expression, validate_expressions
 from .logid import generate_log_id
 from .net import SESSION_TOKEN_TIMEOUT_S, get_ssl_context, new_connector
 from .proto.generated import message_pb2
@@ -783,32 +781,35 @@ class AvatarSession:
                 e, phase="websocket_send", action=action, req_id=req_id
             ) from e
 
-    async def set_expression(self, expressions: Sequence[Expression]) -> str:
+    async def set_expression(self, *labels: str) -> str:
         """Open a reply with an explicit expression and return its request ID.
 
-        Call before the first audio chunk to override the avatar's default.
-        Labels must be unique. The first expression drives the reply, and RTC
-        clients receive the full list.
+        Pass one or more labels from the avatar's available emotions, for example
+        ``await session.set_expression("happy")``. The first label drives the
+        reply and RTC clients receive all selected labels at strength 1.0.
         """
-        selected = validate_expressions(expressions)
         async with self._turn_lock:
             if self._turn_phase is _TurnPhase.LISTENING:
                 raise ValueError("call user_speak_end before set_expression")
             if self._turn_phase is _TurnPhase.REPLYING:
                 raise ValueError("the current turn already has an expression")
-            return await self._start_reply(selected)
+            return await self._start_reply(*labels)
 
-    async def _start_reply(self, expressions: Sequence[Expression]) -> str:
+    async def _start_reply(self, *labels: str) -> str:
+        if not labels or any(
+            not isinstance(label, str) or not label for label in labels
+        ):
+            raise ValueError("provide one or more nonempty expression labels")
+        if len(set(labels)) != len(labels):
+            raise ValueError("expression labels must be unique")
         req_id = self._turn_req_id
         if self._turn_phase is not _TurnPhase.AWAITING_EXPRESSION or req_id is None:
             req_id = generate_log_id()
         msg = message_pb2.Message()
         msg.type = message_pb2.MESSAGE_CLIENT_SET_EXPRESSION
         msg.client_set_expression.req_id = req_id
-        for expression in expressions:
-            msg.client_set_expression.expressions.add(
-                label=expression.label, strength=expression.strength
-            )
+        for label in labels:
+            msg.client_set_expression.expressions.add(label=label, strength=1.0)
         await self._send_turn_event(msg, req_id, "send expression")
         self._turn_req_id = req_id
         self._turn_phase = _TurnPhase.REPLYING
@@ -845,9 +846,7 @@ class AvatarSession:
                 raise ValueError("call user_speak_end before sending reply audio")
             if self._turn_phase is not _TurnPhase.REPLYING or req_id is None:
                 detail = await self.get_avatar_detail()
-                req_id = await self._start_reply(
-                    [Expression(detail.default_emotion, 1.0)]
-                )
+                req_id = await self._start_reply(detail.default_emotion)
 
             encoded_stream: Optional[bytes] = None
             payload = audio

@@ -22,6 +22,7 @@ Behavioral facts that are easy to get wrong:
 - Auth is header-based by default; `use_query_auth=True` switches to query-param auth.
 - WebSocket is the default transport. Optional LiveKit/Agora transports stream output to a room/channel; configuration, audio input and interruption still use the WebSocket.
 - The `transport_frames` callback receives the complete, unchanged V3 `Message` binary containing `server_response_motion`, plus its `end` flag.
+- `set_expression("happy")` accepts emotion labels. The SDK sends each selected label at strength 1.0, including the automatic default.
 - W3C trace context belongs to `ClientConfigureSession`, not individual audio messages.
 - The Python `sample_rate` option maps to the wire field `audio_sample_rate`. Python `bitrate` configures only the optional local audio encoder.
 - Keep public protobuf source free of comments and internal implementation metadata.

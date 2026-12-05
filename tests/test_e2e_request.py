@@ -7,7 +7,6 @@ from pathlib import Path
 
 from spatius import (
     AudioFormat,
-    Expression,
     OggOpusEncoderConfig,
     SessionTokenError,
     new_avatar_session,
@@ -115,7 +114,6 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
         chunk_size = int(os.getenv("SPATIUS_E2E_CHUNK_SIZE", "4096"))
         self.assertGreater(chunk_size, 0)
         emotion = os.getenv("SPATIUS_E2E_EMOTION")
-        strength = float(os.getenv("SPATIUS_E2E_STRENGTH", "1"))
         weights_value = os.getenv("SPATIUS_E2E_EXPECTED_EMOTION_WEIGHTS", "")
         expected_weights = (
             [float(value) for value in weights_value.split(",")]
@@ -170,7 +168,7 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
 
         label = emotion or detail.default_emotion
         try:
-            req_id = await session.set_expression([Expression(label, strength)])
+            req_id = await session.set_expression(label)
             sent_id = await self._send_audio_for_format(
                 session, audio_bytes, audio_format, chunk_size
             )
