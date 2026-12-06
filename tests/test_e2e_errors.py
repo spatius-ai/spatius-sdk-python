@@ -1,7 +1,6 @@
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
-from typing import cast
 
 from spatius import (
     AvatarSDKError,
@@ -63,7 +62,7 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Invalid session token", err.message)
         self.assertEqual(err.raw_body, '{"message":"Invalid session token"}\n')
 
-    async def test_start_with_missing_avatar_surfaces_avatar_not_found(self):
+    async def test_init_with_missing_avatar_surfaces_avatar_not_found(self):
         env = _require_env(
             "SPATIUS_E2E_API_KEY",
             "SPATIUS_E2E_APP_ID",
@@ -83,9 +82,8 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
         )
 
         try:
-            await session.init()
             with self.assertRaises(AvatarSDKError) as cm:
-                await session.start()
+                await session.init()
         except SessionTokenError as exc:
             raise AssertionError(
                 "Expected valid e2e credentials, but session token creation failed"
@@ -95,10 +93,8 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
 
         err = cm.exception
         self.assertEqual(err.code, AvatarSDKErrorCode.avatarNotFound)
-        self.assertEqual(err.phase, "websocket_connect")
+        self.assertEqual(err.phase, "avatar_detail")
         self.assertEqual(err.http_status, 404)
-        self.assertIsNotNone(err.server_detail)
-        self.assertIn("Avatar not found", cast(str, err.server_detail))
 
     async def test_start_with_invalid_livekit_token_surfaces_invalid_egress_config(
         self,

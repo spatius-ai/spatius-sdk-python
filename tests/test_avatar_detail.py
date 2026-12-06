@@ -125,7 +125,7 @@ class TestAvatarDetail(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("params", client.get.call_args.kwargs)
         self.assertNotIn("sessionKey", client.get.call_args.args[0])
 
-    async def test_resolved_region_is_used_without_automatic_metadata_fetch(self):
+    async def test_init_caches_detail_from_resolved_region(self):
         client, _ = self.http(_Response())
         session = new_avatar_session(app_id="app", api_key="key", avatar_id="avatar")
         with (
@@ -139,8 +139,9 @@ class TestAvatarDetail(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             await session.init()
-        client.get.assert_not_called()
+        client.get.assert_called_once()
         await session.get_avatar_detail()
+        client.get.assert_called_once()
         self.assertEqual(
             client.get.call_args.args[0],
             "https://api.cn-beijing.spatialwalk.top/v3/avatar/avatar",

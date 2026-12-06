@@ -125,7 +125,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
         )
         try:
             await session.init()
-            self.assertEqual(detail_requests, [])
+            self.assertEqual(len(detail_requests), 1)
             self.assertEqual(await session.start(), "local-connection")
             with self.assertRaises(ValueError):
                 await session.user_speak_end()
@@ -149,7 +149,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
                 await session.user_speak_end()
             for field in ("user_speak_end", "state=awaiting_expression", f"req_id={req_id}", "send_audio()"):
                 self.assertIn(field, str(rejected.exception))
-            self.assertEqual(detail_requests, [])
+            self.assertEqual(len(detail_requests), 1)
             with self.assertRaises(ValueError) as unsupported:
                 await session.set_expression("happy", "Happy")
             for value in ("Happy", "local-avatar", "neutral", "happy", "sad"):

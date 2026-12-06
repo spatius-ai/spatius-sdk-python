@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import spatius.bootstrap as bootstrap
-from spatius import new_avatar_session, prewarm
+from spatius import AvatarDetail, new_avatar_session, prewarm
 from spatius.bootstrap import resolve_region
 from spatius.token_cache import clear_cached_session_tokens, store_session_token
 
@@ -124,6 +124,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
         session = new_avatar_session(
             app_id="app-1",
             api_key="api",
+            avatar_id="avatar",
             region="eu-central",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
         )
@@ -131,8 +132,18 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
         async def fail_token(*_args, **_kwargs):
             raise AssertionError("init() must reuse the prefetched token")
 
-        with patch("spatius.avatar_session.fetch_session_token", new=fail_token):
+        detail = AvatarDetail(("happy",), "happy")
+        with (
+            patch("spatius.avatar_session.fetch_session_token", new=fail_token),
+            patch("spatius.avatar_session.fetch_avatar_detail", side_effect=[TimeoutError(), detail]) as lookup,
+        ):
+            with self.assertRaises(TimeoutError):
+                await session.init()
+            self.assertIsNone(session._session_token)
             await session.init()
+            self.assertIs(await session.get_avatar_detail(), detail)
+        self.assertEqual(lookup.await_count, 2)
+        lookup.assert_awaited_with(session.config, "tok-prefetched")
         self.assertEqual(session._session_token, "tok-prefetched")
 
     async def test_prefetch_requires_api_key(self):

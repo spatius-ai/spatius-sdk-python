@@ -291,7 +291,7 @@ class AvatarSession:
         await self.close()
 
     async def init(self) -> None:
-        """Resolve the region and exchange credentials for a session token."""
+        """Resolve endpoints, obtain a session token, and cache metadata for the configured avatar."""
         started_at = time.perf_counter()
         region_cache_hit = await self._ensure_region_resolved()
         set_resource_context(
@@ -304,7 +304,10 @@ class AvatarSession:
         )
         token_cache_hit: Optional[bool] = None
         try:
-            token_cache_hit = await self._init_internal()
+            token, token_cache_hit = await self._get_session_token()
+            if self._config.avatar_id:
+                await self._load_avatar_detail(token)
+            self._session_token = token
         except BaseException as error:
             self._finish_init_telemetry(
                 span,
@@ -324,16 +327,19 @@ class AvatarSession:
             )
 
     async def get_avatar_detail(self) -> AvatarDetail:
-        """Fetch the avatar's expression metadata after ``init()``.
+        """Return the expression metadata cached during ``init()``.
 
-        The first call uses the resolved ingress endpoint and session credentials
+        The lookup uses the resolved ingress endpoint and session credentials
         in HTTP headers, regardless of the WebSocket ``use_query_auth`` option.
         Successful metadata is cached on this session; concurrent callers share
         the lookup. This does not open the WebSocket or download avatar assets.
-        A failed or cancelled lookup can be retried by calling this method again.
+        If the lookup fails during initialization, retry init().
         """
         if not self._session_token:
             raise ValueError("Session not initialized")
+        return await self._load_avatar_detail(self._session_token)
+
+    async def _load_avatar_detail(self, token: str) -> AvatarDetail:
         if not self._config.ingress_endpoint_url:
             raise ValueError("Missing ingress endpoint URL")
         if not self._config.avatar_id:
@@ -344,7 +350,7 @@ class AvatarSession:
         async with self._avatar_detail_lock:
             if self._avatar_detail is None:
                 self._avatar_detail = await fetch_avatar_detail(
-                    self._config, self._session_token
+                    self._config, token
                 )
             return self._avatar_detail
 
@@ -372,12 +378,12 @@ class AvatarSession:
         )
         finish_span(span, attributes=span_attributes, error=error)
 
-    async def _init_internal(self) -> bool:
+    async def _get_session_token(self) -> tuple[str, bool]:
         """
         Exchange configuration credentials for a session token from the console
         API, reusing a token prefetched by ``prewarm()`` when one is cached.
 
-        Returns True when the session token came from the warm cache.
+        Return the token and whether it came from the warm cache.
         """
         if not self._config.api_key:
             raise ValueError("Missing API key")
@@ -393,11 +399,9 @@ class AvatarSession:
         )
         if cached is not None:
             logger.debug("using prefetched session token")
-            self._session_token = cached
-            return True
+            return cached, True
 
-        self._session_token = await fetch_session_token(self._config)
-        return False
+        return await fetch_session_token(self._config), False
 
     async def _ensure_region_resolved(self) -> Optional[bool]:
         """Resolve the ``auto`` region and compose endpoint URLs (see
