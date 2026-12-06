@@ -802,21 +802,31 @@ class AvatarSession:
         Pass one or more labels from the avatar's available emotions, for example
         ``await session.set_expression("happy")``. The first label drives the
         reply and RTC clients receive all selected labels at strength 1.0.
+        Unsupported labels raise ValueError before the reply starts.
         """
         async with self._turn_lock:
             if self._turn_phase is _TurnPhase.LISTENING:
                 raise self._turn_order_error("set_expression", "call user_speak_end() first")
             if self._turn_phase is _TurnPhase.REPLYING:
                 raise self._turn_order_error("set_expression", "continue the reply with send_audio()")
+            if not labels or any(
+                not isinstance(label, str) or not label for label in labels
+            ):
+                raise ValueError("provide one or more nonempty expression labels")
+            if len(set(labels)) != len(labels):
+                raise ValueError("expression labels must be unique")
+            if self._connection is None:
+                raise ValueError("WebSocket connection is not established")
+            detail = await self.get_avatar_detail()
+            for label in labels:
+                if label not in detail.available_emotions:
+                    raise ValueError(
+                        f"set_expression(): unsupported emotion {label!r} for avatar "
+                        f"{self._config.avatar_id!r}; available emotions: {detail.available_emotions!r}"
+                    )
             return await self._start_reply(*labels)
 
     async def _start_reply(self, *labels: str) -> str:
-        if not labels or any(
-            not isinstance(label, str) or not label for label in labels
-        ):
-            raise ValueError("provide one or more nonempty expression labels")
-        if len(set(labels)) != len(labels):
-            raise ValueError("expression labels must be unique")
         req_id = self._turn_req_id
         if self._turn_phase is not _TurnPhase.AWAITING_EXPRESSION or req_id is None:
             req_id = generate_log_id()

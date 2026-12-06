@@ -27,6 +27,16 @@ from spatius.proto.generated import message_pb2
 _HAS_OPUSLIB = importlib.util.find_spec("opuslib_next") is not None
 
 
+_TEST_AVATAR_DETAIL = AvatarDetail(("happy", "sad"), "happy")
+
+
+def _session_with_avatar_detail():
+    session = new_avatar_session(region="us-west", avatar_id="avatar", app_id="app")
+    session._session_token = "session-token"
+    session._avatar_detail = _TEST_AVATAR_DETAIL
+    return session
+
+
 class _DummyTask:
     def __init__(self):
         self._cancelled = False
@@ -577,6 +587,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             sample_rate=24000,
             audio_format=AudioFormat.OGG_OPUS,
         )
+        session._avatar_detail = _TEST_AVATAR_DETAIL
         session._session_token = "tok-1"
 
         with (
@@ -625,6 +636,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                 (req_id, bytes(payload))
             ),
         )
+        session._avatar_detail = _TEST_AVATAR_DETAIL
         session._session_token = "tok-1"
 
         with (
@@ -674,6 +686,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                 ValueError("callback failed")
             ),
         )
+        session._avatar_detail = _TEST_AVATAR_DETAIL
         session._session_token = "tok-1"
 
         with (
@@ -711,6 +724,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             audio_format=AudioFormat.OGG_OPUS,
             ogg_opus_encoder=OggOpusEncoderConfig(),
         )
+        session._avatar_detail = _TEST_AVATAR_DETAIL
         session._session_token = "tok-1"
 
         with (
@@ -803,7 +817,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(errors[0].code, AvatarSDKErrorCode.protocolError)
 
     async def test_explicit_expression_and_audio_share_one_req_id(self):
-        session = new_avatar_session(region="us-west")
+        session = _session_with_avatar_detail()
         connection = _FakeWebSocket()
         session._connection = connection
         try:
@@ -894,7 +908,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             await session.close()
 
     async def test_invalid_and_duplicate_expression_events_raise_without_sending(self):
-        session = new_avatar_session(region="us-west")
+        session = _session_with_avatar_detail()
         connection = _FakeWebSocket()
         session._connection = connection
         try:
@@ -912,7 +926,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     async def test_interrupt_targets_the_latest_turn_and_allows_a_new_reply(
         self,
     ):
-        session = new_avatar_session(region="us-west")
+        session = _session_with_avatar_detail()
         connection = _FakeWebSocket()
         session._connection = connection
         try:
@@ -927,7 +941,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             await session.close()
 
     async def test_speech_start_supersedes_reply_and_interrupt_clears_listening(self):
-        session = new_avatar_session(region="us-west")
+        session = _session_with_avatar_detail()
         session._connection = _FakeWebSocket()
         try:
             previous = await session.set_expression("happy")
@@ -952,7 +966,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             await session.close()
 
     async def test_close_clears_the_turn(self):
-        session = new_avatar_session(region="us-west")
+        session = _session_with_avatar_detail()
         connection = _FakeWebSocket()
         session._connection = connection
         await session.set_expression("happy")
