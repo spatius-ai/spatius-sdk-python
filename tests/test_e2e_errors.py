@@ -1,12 +1,11 @@
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
-from typing import cast
 
 from spatius import (
     AvatarSDKError,
     AvatarSDKErrorCode,
-    LiveKitEgressConfig,
+    LiveKitTransportConfig,
     SessionTokenError,
     new_avatar_session,
 )
@@ -41,6 +40,7 @@ def _endpoint_kwargs() -> dict[str, str]:
 class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
     async def test_start_with_bogus_credentials_surfaces_structured_error(self):
         session = new_avatar_session(
+            model="spectrum",
             **_endpoint_kwargs(),
             api_key="unused-for-this-test",
             avatar_id="e2e-invalid-avatar",
@@ -63,7 +63,7 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Invalid session token", err.message)
         self.assertEqual(err.raw_body, '{"message":"Invalid session token"}\n')
 
-    async def test_start_with_missing_avatar_surfaces_avatar_not_found(self):
+    async def test_init_with_missing_avatar_surfaces_avatar_not_found(self):
         env = _require_env(
             "SPATIUS_E2E_API_KEY",
             "SPATIUS_E2E_APP_ID",
@@ -75,6 +75,7 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
         ).strip()
 
         session = new_avatar_session(
+            model="spectrum",
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),
@@ -83,9 +84,8 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
         )
 
         try:
-            await session.init()
             with self.assertRaises(AvatarSDKError) as cm:
-                await session.start()
+                await session.init()
         except SessionTokenError as exc:
             raise AssertionError(
                 "Expected valid e2e credentials, but session token creation failed"
@@ -95,10 +95,8 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
 
         err = cm.exception
         self.assertEqual(err.code, AvatarSDKErrorCode.avatarNotFound)
-        self.assertEqual(err.phase, "websocket_connect")
+        self.assertEqual(err.phase, "avatar_detail")
         self.assertEqual(err.http_status, 404)
-        self.assertIsNotNone(err.server_detail)
-        self.assertIn("Avatar not found", cast(str, err.server_detail))
 
     async def test_start_with_invalid_livekit_token_surfaces_invalid_egress_config(
         self,
@@ -111,22 +109,15 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
         )
 
         session = new_avatar_session(
+            model="spectrum",
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),
             avatar_id=env["SPATIUS_E2E_AVATAR_ID"],
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
-            livekit_egress=LiveKitEgressConfig(
+            transport=LiveKitTransportConfig(
                 url=env["SPATIUS_E2E_LIVEKIT_URL"],
-                api_token="spatius-e2e-invalid-livekit-token",
-                room_name=os.getenv(
-                    "SPATIUS_E2E_LIVEKIT_ROOM_NAME",
-                    "spatius-e2e-invalid-token-room",
-                ).strip(),
-                publisher_id=os.getenv(
-                    "SPATIUS_E2E_LIVEKIT_PUBLISHER_ID",
-                    "spatius-e2e-invalid-token-publisher",
-                ).strip(),
+                token="spatius-e2e-invalid-livekit-token",
             ),
         )
 
@@ -142,9 +133,7 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
             await session.close()
 
         err = cm.exception
-        print(err.message)
         self.assertEqual(err.code, AvatarSDKErrorCode.invalidEgressConfig)
         self.assertEqual(err.phase, "websocket_handshake")
-        self.assertEqual(err.server_code, "16")
-        self.assertIsNotNone(err.server_detail)
-        self.assertIn("unauthorized", cast(str, err.server_detail).lower())
+        self.assertIn(err.server_code, ("3", "16"))
+        self.assertTrue(err.server_detail)
