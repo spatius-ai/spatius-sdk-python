@@ -49,7 +49,19 @@ message AgoraEgressConfig {
 }
 
 message TRTCEgressConfig {
-  string room_session = 1;
+  reserved 1;
+  reserved "room_session";
+  uint32 sdk_app_id = 2;
+  string user_id = 3;
+  string user_sig = 4;
+  uint32 room_id = 5;
+  string str_room_id = 6;
+  optional int32 role = 7;
+  string stream_id = 8;
+  string user_define_record_id = 9;
+  string private_map_key = 10;
+  string business_info = 11;
+  optional int32 scene = 12;
 }
 
 message ClientConfigureSession {

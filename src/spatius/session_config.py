@@ -128,19 +128,59 @@ def _require_nonempty_string(name: str, value: str) -> None:
         raise ValueError(f"{name} must be a nonempty string")
 
 
-def _validate_room_session(room_session: str) -> None:
-    if not isinstance(room_session, str) or not room_session.strip():
-        raise ValueError("room_session must be a nonblank string")
-
-
-@dataclass
-class TRTCEgressConfig:
-    """Publish Prism output to TRTC using the opaque room credential unchanged."""
-
-    room_session: str = field(repr=False)
+@dataclass(frozen=True)
+class _TRTCParams:
+    sdk_app_id: int
+    user_id: str
+    user_sig: str = field(repr=False)
+    room_id: int = 0
+    str_room_id: str = ""
+    role: Optional[int] = None  # 20: anchor; 21: audience
+    stream_id: str = ""
+    user_define_record_id: str = ""
+    private_map_key: str = field(default="", repr=False)
+    business_info: str = field(default="", repr=False)
+    scene: Optional[int] = None  # 0: VideoCall; 1: Live; 2: AudioCall; 3: VoiceChatRoom
 
     def __post_init__(self) -> None:
-        _validate_room_session(self.room_session)
+        for name, minimum in (("sdk_app_id", 1), ("room_id", 0)):
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not minimum <= value < 2**32
+            ):
+                raise ValueError(
+                    f"{name} must be an integer from {minimum} to 4294967295"
+                )
+        for name in ("user_id", "user_sig"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a nonblank string")
+        for name in (
+            "str_room_id",
+            "stream_id",
+            "user_define_record_id",
+            "private_map_key",
+            "business_info",
+        ):
+            if not isinstance(getattr(self, name), str):
+                raise ValueError(f"{name} must be a string")
+        if bool(self.room_id) == bool(self.str_room_id):
+            raise ValueError("set exactly one of room_id and str_room_id")
+        for name, allowed in (("role", (20, 21)), ("scene", (0, 1, 2, 3))):
+            value = getattr(self, name)
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value not in allowed
+            ):
+                raise ValueError(f"{name} must be one of {allowed}")
+
+
+@dataclass(frozen=True)
+class TRTCEgressConfig(_TRTCParams):
+    """Publish Prism output to a TRTC room identified by room_id or str_room_id."""
 
 
 @dataclass
@@ -217,14 +257,9 @@ class AgoraTransportConfig:
             raise ValueError("uid must be an integer from 1 to 4294967295")
 
 
-@dataclass
-class TRTCTransportConfig:
-    """Publish Spectrum output to TRTC using the opaque room credential unchanged."""
-
-    room_session: str = field(repr=False)
-
-    def __post_init__(self) -> None:
-        _validate_room_session(self.room_session)
+@dataclass(frozen=True)
+class TRTCTransportConfig(_TRTCParams):
+    """Publish Spectrum output to a TRTC room identified by room_id or str_room_id."""
 
 
 TransportConfig = (

@@ -1,11 +1,13 @@
 import asyncio
 import logging
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
 
 from spatius import (
     AgoraEgressConfig,
+    AvatarSDKError,
     LiveKitEgressConfig,
     TRTCEgressConfig,
     TRTCTransportConfig,
@@ -13,19 +15,43 @@ from spatius import (
 )
 
 
+CREDS = dict(sdk_app_id=7, user_id="user", user_sig=" sig! ")
+
+
 @pytest.mark.parametrize("config", [TRTCEgressConfig, TRTCTransportConfig])
-@pytest.mark.parametrize("invalid", [None, b"secret", "", " \t"])
-def test_room_session_requires_a_nonblank_string(config, invalid):
-    with pytest.raises(ValueError, match="^room_session must be a nonblank string$"):
-        config(room_session=invalid)
+@pytest.mark.parametrize(
+    ("overrides", "field"),
+    [
+        ({"sdk_app_id": 0}, "sdk_app_id"),
+        ({"sdk_app_id": 2**32}, "sdk_app_id"),
+        ({"sdk_app_id": True}, "sdk_app_id"),
+        ({"user_id": ""}, "user_id"),
+        ({"user_sig": " \t"}, "user_sig"),
+        ({"user_sig": b"sensitive"}, "user_sig"),
+        ({"room_id": -1}, "room_id"),
+        ({"room_id": 2**32}, "room_id"),
+        ({"room_id": 0}, "exactly one"),
+        ({"str_room_id": "both"}, "exactly one"),
+        ({"str_room_id": None}, "str_room_id"),
+        ({"role": 0}, "role"),
+        ({"role": 20.0}, "role"),
+        ({"scene": 4}, "scene"),
+        ({"scene": False}, "scene"),
+        ({"private_map_key": b"sensitive"}, "private_map_key"),
+    ],
+)
+def test_invalid_trtc_params(config, overrides, field):
+    with pytest.raises(ValueError, match=field) as error:
+        config(**(CREDS | {"room_id": 1} | overrides))
+    assert "sensitive" not in str(error.value)
 
 
 def test_trtc_rejects_wrong_model_or_competing_egress():
-    egress = TRTCEgressConfig(room_session="test")
+    egress = TRTCEgressConfig(**CREDS, room_id=1)
     with pytest.raises(ValueError, match="prism"):
         new_avatar_session(model="spectrum", trtc_egress=egress)
     with pytest.raises(ValueError, match="spectrum"):
-        new_avatar_session(transport=TRTCTransportConfig(room_session="test"))
+        new_avatar_session(transport=TRTCTransportConfig(**CREDS, room_id=1))
     for other in (
         dict(livekit_egress=LiveKitEgressConfig()),
         dict(agora_egress=AgoraEgressConfig()),
@@ -34,19 +60,30 @@ def test_trtc_rejects_wrong_model_or_competing_egress():
             new_avatar_session(trtc_egress=egress, **other)
 
 
-# Literal backend wire tags: V2 egress_type(5)=3, trtc_egress(9);
-# V3 transport(3).trtc(4). In both versions the credential is field 1.
+@pytest.mark.parametrize("version", ["v2", "v3"])
 @pytest.mark.parametrize(
-    ("version", "prefix"),
+    ("params", "wire_fields"),
     [
-        ("v2", "0801121008807d28034a090a07"),
-        ("v3", "0801121008807d1a0b22090a07"),
+        (dict(room_id=42), b"\x28\x2a"),  # role and scene absent
+        (
+            dict(
+                str_room_id="room",
+                role=20,
+                stream_id="stream",
+                user_define_record_id="record",
+                private_map_key="map-key",
+                business_info="biz-info",
+                scene=0,
+            ),
+            b"\x32\x04room\x38\x14\x42\x06stream\x4a\x06record\x52\x07map-key\x5a\x08biz-info\x60\x00",
+        ),
+        (dict(room_id=1, role=21, scene=3), b"\x28\x01\x38\x15\x60\x03"),
     ],
 )
-def test_trtc_start_sends_opaque_room_session_without_logging_it(
-    version, prefix, caplog
+def test_trtc_start_sends_typed_params_without_logging_secrets(
+    version, params, wire_fields, caplog
 ):
-    room_session = " s/+== "
+    secrets = (CREDS["user_sig"], "map-key", "biz-info")
     received = []
 
     async def websocket(request):
@@ -67,15 +104,17 @@ def test_trtc_start_sends_opaque_room_session_without_logging_it(
             site = web.TCPSite(runner, "127.0.0.1", 0)
             await site.start()
             options = (
-                dict(trtc_egress=TRTCEgressConfig(room_session))
+                dict(trtc_egress=TRTCEgressConfig(**CREDS, **params))
                 if version == "v2"
-                else dict(model="spectrum", transport=TRTCTransportConfig(room_session))
+                else dict(
+                    model="spectrum", transport=TRTCTransportConfig(**CREDS, **params)
+                )
             )
             session = new_avatar_session(
                 region="us-west", app_id="app", avatar_id="avatar", **options
             )
             config = session.config
-            assert room_session not in repr(config)
+            assert all(secret not in repr(config) for secret in secrets)
             assert config.ingress_endpoint_url.endswith(f"/{version}/driveningress")
             config.ingress_endpoint_url = (
                 f"ws://127.0.0.1:{runner.addresses[0][1]}/{version}/driveningress"
@@ -85,7 +124,7 @@ def test_trtc_start_sends_opaque_room_session_without_logging_it(
                 assert await session.start() == "ok"
                 attributes = session._telemetry_trace_attributes()
                 assert attributes["egress_type"] == "trtc"
-                assert room_session not in repr(attributes)
+                assert all(secret not in repr(attributes) for secret in secrets)
             finally:
                 await session.close()
         finally:
@@ -93,6 +132,42 @@ def test_trtc_start_sends_opaque_room_session_without_logging_it(
 
     with caplog.at_level(logging.DEBUG):
         asyncio.run(handshake())
-    assert received == [bytes.fromhex(prefix) + room_session.encode()]
-    assert room_session not in caplog.text
+    # Check literal tags independently of our generated descriptors. These test
+    # envelopes all fit a single-byte protobuf length prefix.
+    trtc = b"\x10\x07\x1a\x04user\x22\x06 sig! " + wire_fields
+    if version == "v2":  # egress_type(5)=3, trtc_egress(9)
+        output = b"\x28\x03\x4a" + bytes([len(trtc)]) + trtc
+    else:  # transport(3).trtc(4)
+        output = b"\x1a" + bytes([len(trtc) + 2, 0x22, len(trtc)]) + trtc
+    configure = bytes.fromhex("08807d") + output
+    assert received == [b"\x08\x01\x12" + bytes([len(configure)]) + configure]
+    assert all(secret not in caplog.text for secret in secrets)
     assert "> BINARY" not in caplog.text  # websockets dumps frames in hex
+
+
+@pytest.mark.parametrize("config", [TRTCEgressConfig, TRTCTransportConfig])
+def test_trtc_server_rejections_do_not_echo_secrets(config):
+    params = config(
+        **CREDS, room_id=1, private_map_key="map-key", business_info="biz-info"
+    )
+    options = (
+        dict(trtc_egress=params)
+        if config is TRTCEgressConfig
+        else dict(model="spectrum", transport=params)
+    )
+    errors = []
+    session = new_avatar_session(on_error=errors.append, **options)
+    msg = session._wire.Message(type=session._wire.MESSAGE_SERVER_ERROR)
+    msg.server_error.message = "unsupported business_info: biz-info; map-key; sig! "
+    payload = msg.SerializeToString()
+    session._connection = AsyncMock()
+    session._connection.recv.return_value = payload
+    with pytest.raises(AvatarSDKError) as rejection:
+        asyncio.run(session._await_server_confirm_session())
+    asyncio.run(session._handle_binary_message(payload))
+    assert len(errors) == 1
+    for error in (rejection.value, errors[0]):
+        assert "unsupported business_info" in str(error)
+        for secret in ("sig!", "map-key", "biz-info"):
+            assert secret not in str(error)
+            assert secret not in error.server_detail

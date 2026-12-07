@@ -29,6 +29,7 @@ from .session_config import (
     LiveKitTransportConfig,
     OggOpusEncoderConfig,
     SessionConfig,
+    TRTCEgressConfig,
     TRTCTransportConfig,
     WebSocketTransportConfig,
 )
@@ -52,6 +53,25 @@ INGRESS_WEBSOCKET_PATH = "/websocket"
 HANDSHAKE_TIMEOUT_S = 10.0
 
 logger = logging.getLogger(__name__)
+
+
+def _set_trtc_params(
+    target: prism_pb.TRTCEgressConfig | spectrum_pb2.TRTCTransportConfig,
+    params: TRTCEgressConfig | TRTCTransportConfig,
+) -> None:
+    target.sdk_app_id = params.sdk_app_id
+    target.user_id = params.user_id
+    target.user_sig = params.user_sig
+    target.room_id = params.room_id
+    target.str_room_id = params.str_room_id
+    if params.role is not None:
+        target.role = params.role
+    target.stream_id = params.stream_id
+    target.user_define_record_id = params.user_define_record_id
+    target.private_map_key = params.private_map_key
+    target.business_info = params.business_info
+    if params.scene is not None:
+        target.scene = params.scene
 
 
 class _NoWireDebug(logging.LoggerAdapter):
@@ -622,8 +642,8 @@ class AvatarSession:
 
         if self._config.trtc_egress is not None:
             msg.client_configure_session.egress_type = prism_pb.EGRESS_TYPE_TRTC
-            msg.client_configure_session.trtc_egress.room_session = (
-                self._config.trtc_egress.room_session
+            _set_trtc_params(
+                msg.client_configure_session.trtc_egress, self._config.trtc_egress
             )
 
         try:
@@ -670,7 +690,7 @@ class AvatarSession:
             agora.token = transport.token
             agora.uid = transport.uid
         elif isinstance(transport, TRTCTransportConfig):
-            config.transport.trtc.room_session = transport.room_session
+            _set_trtc_params(config.transport.trtc, transport)
         elif transport is not None:
             raise ValueError("Unsupported transport configuration")
 
@@ -737,7 +757,7 @@ class AvatarSession:
         if envelope.type == self._wire.MESSAGE_SERVER_ERROR:
             err = envelope.server_error
             server_code = str(err.code)
-            server_detail = err.message or None
+            server_detail = self._safe_server_detail(err.message)
             raise AvatarSDKError(
                 code=self._classify_error_code(
                     phase="websocket_handshake",
@@ -747,7 +767,7 @@ class AvatarSession:
                 message=self._format_server_error_message(
                     "WebSocket handshake rejected by server",
                     code=server_code,
-                    detail=err.message,
+                    detail=server_detail,
                 ),
                 phase="websocket_handshake",
                 connection_id=err.connection_id or None,
@@ -1280,7 +1300,7 @@ class AvatarSession:
         elif envelope.type == self._wire.MESSAGE_SERVER_ERROR:
             err = envelope.server_error
             server_code = str(err.code)
-            server_detail = err.message or None
+            server_detail = self._safe_server_detail(err.message)
             request_error = AvatarSDKError(
                 code=self._classify_error_code(
                     phase="websocket_runtime",
@@ -1290,7 +1310,7 @@ class AvatarSession:
                 message=self._format_server_error_message(
                     "Avatar session error",
                     code=server_code,
-                    detail=err.message,
+                    detail=server_detail,
                 ),
                 phase="websocket_runtime",
                 connection_id=err.connection_id or None,
@@ -1304,6 +1324,15 @@ class AvatarSession:
                 error=request_error,
             )
             self._notify_error(request_error)
+
+    def _safe_server_detail(self, detail: str) -> Optional[str]:
+        params = self._config.trtc_egress or self._config.transport
+        if isinstance(params, (TRTCEgressConfig, TRTCTransportConfig)):
+            # A provider rejection can echo one of the supplied credentials.
+            for secret in (params.user_sig, params.private_map_key, params.business_info):
+                if secret:
+                    detail = detail.replace(secret, "[redacted]")
+        return detail or None
 
     @staticmethod
     def _try_parse_json(body: str) -> Optional[Any]:
