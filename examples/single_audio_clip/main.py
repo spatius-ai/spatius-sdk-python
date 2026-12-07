@@ -106,6 +106,7 @@ async def main():
 
     # Create avatar session
     session = new_avatar_session(
+        model="spectrum",
         api_key=config["api_key"],
         app_id=config["app_id"],
         use_query_auth=config["use_query_auth"],

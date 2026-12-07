@@ -40,6 +40,7 @@ def _endpoint_kwargs() -> dict[str, str]:
 class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
     async def test_start_with_bogus_credentials_surfaces_structured_error(self):
         session = new_avatar_session(
+            model="spectrum",
             **_endpoint_kwargs(),
             api_key="unused-for-this-test",
             avatar_id="e2e-invalid-avatar",
@@ -74,6 +75,7 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
         ).strip()
 
         session = new_avatar_session(
+            model="spectrum",
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),
@@ -107,6 +109,7 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
         )
 
         session = new_avatar_session(
+            model="spectrum",
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),

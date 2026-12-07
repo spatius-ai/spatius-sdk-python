@@ -4,7 +4,7 @@ import unittest
 from aiohttp import WSMsgType, web
 
 from spatius import new_avatar_session
-from spatius.proto.generated import message_pb2
+from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
 
 class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
@@ -114,6 +114,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
         port = site._server.sockets[0].getsockname()[1]
         origin = f"http://127.0.0.1:{port}"
         session = new_avatar_session(
+            model="spectrum",
             api_key="local-api-key",
             app_id="local-app",
             avatar_id="local-avatar",

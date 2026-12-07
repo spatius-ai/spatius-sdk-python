@@ -185,7 +185,7 @@ class AvatarConnectionPool:
             minutes=self._session_ttl
         )
 
-        session = new_avatar_session(**config)
+        session = new_avatar_session(model="spectrum", **config)
 
         # Initialize and start the session
         await session.init()

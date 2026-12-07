@@ -22,7 +22,7 @@ from spatius import (
     SessionTokenError,
     new_avatar_session,
 )
-from spatius.proto.generated import message_pb2
+from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
 _HAS_OPUSLIB = importlib.util.find_spec("opuslib_next") is not None
 
@@ -31,7 +31,7 @@ _TEST_AVATAR_DETAIL = AvatarDetail(("happy", "sad"), "happy")
 
 
 def _session_with_avatar_detail():
-    session = new_avatar_session(region="us-west", avatar_id="avatar", app_id="app")
+    session = new_avatar_session(model="spectrum", region="us-west", avatar_id="avatar", app_id="app")
     session._session_token = "session-token"
     session._avatar_detail = _TEST_AVATAR_DETAIL
     return session
@@ -148,7 +148,7 @@ def _mk_server_error(code: int = 123, message: str = "bad") -> bytes:
 
 class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     def test_new_avatar_session_defaults_endpoints_from_region(self):
-        session = new_avatar_session(region="eu-central")
+        session = new_avatar_session(model="spectrum", region="eu-central")
 
         self.assertEqual(
             session.config.console_endpoint_url,
@@ -160,7 +160,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         )
 
     def test_new_avatar_session_defaults_cn_endpoints_from_region(self):
-        session = new_avatar_session(region="cn-beijing")
+        session = new_avatar_session(model="spectrum", region="cn-beijing")
 
         self.assertEqual(
             session.config.console_endpoint_url,
@@ -173,6 +173,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     def test_new_avatar_session_explicit_endpoints_override_region(self):
         session = new_avatar_session(
+            model="spectrum",
             region="eu-central",
             console_endpoint_url="https://console.example.com/v1/console",
             ingress_endpoint_url="wss://api.example.com/v3/driveningress",
@@ -189,6 +190,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     async def test_init_raises_structured_session_token_error(self):
         session = new_avatar_session(
+            model="spectrum",
             console_endpoint_url="https://console.example.com",
             api_key="api",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
@@ -219,6 +221,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     async def test_init_wraps_transport_errors(self):
         session = new_avatar_session(
+            model="spectrum",
             console_endpoint_url="https://console.example.com",
             api_key="api",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
@@ -254,6 +257,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -304,6 +308,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -335,6 +340,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="http://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -368,6 +374,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -403,6 +410,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             "future_option": "enabled",
         }
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -440,6 +448,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         for uid in (1, 123, 2**32 - 1):
             with self.subTest(uid=uid):
                 session = new_avatar_session(
+                    model="spectrum",
                     ingress_endpoint_url="https://ingress.example.com",
                     console_endpoint_url="https://console.example.com",
                     api_key="api",
@@ -482,6 +491,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -537,6 +547,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -579,6 +590,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -623,6 +635,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         encoded_results: list[tuple[str, bytes]] = []
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -674,6 +687,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -715,6 +729,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -754,6 +769,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     async def test_motion_callback_preserves_complete_binary_envelope(self):
         got: list[tuple[bytes, bool]] = []
         session = new_avatar_session(
+            model="spectrum",
             region="us-west",
             transport_frames=lambda data, last: got.append((bytes(data), bool(last))),
         )
@@ -802,6 +818,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         errors = []
         frames = []
         session = new_avatar_session(
+            model="spectrum",
             region="us-west",
             on_error=errors.append,
             transport_frames=lambda data, end: frames.append((data, end)),
@@ -853,7 +870,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             await session.close()
 
     async def test_concurrent_first_chunks_share_one_default_expression(self):
-        session = new_avatar_session(region="us-west")
+        session = new_avatar_session(model="spectrum", region="us-west")
         connection = _FakeWebSocket()
         session._connection = connection
         entered, release = asyncio.Event(), asyncio.Event()
@@ -890,7 +907,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             await session.close()
 
     async def test_default_expression_lookup_failure_can_be_retried(self):
-        session = new_avatar_session(region="us-west")
+        session = new_avatar_session(model="spectrum", region="us-west")
         connection = _FakeWebSocket()
         session._connection = connection
         try:
@@ -987,6 +1004,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1012,6 +1030,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     async def test_async_context_manager_runs_lifecycle(self):
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1051,6 +1070,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1084,6 +1104,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             )
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1118,6 +1139,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             )
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1147,6 +1169,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             )
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1168,6 +1191,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     def test_new_avatar_session_defaults_expire_at(self):
         before = datetime.now(timezone.utc)
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1183,6 +1207,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     def test_new_avatar_session_treats_naive_expire_at_as_utc(self):
         naive = datetime(2030, 1, 1, 12, 0, 0)
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1197,6 +1222,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     async def test_runtime_server_error_callback_receives_avatar_sdk_error(self):
         got: list[Exception] = []
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1222,6 +1248,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     async def test_runtime_billing_error_code_is_mapped(self):
         got: list[Exception] = []
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1243,6 +1270,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     async def test_runtime_grpc_unauthenticated_egress_error_is_mapped(self):
         got: list[Exception] = []
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1280,6 +1308,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1302,6 +1331,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     async def test_read_loop_reports_unexpected_connection_close(self):
         got: list[Exception] = []
         session = new_avatar_session(
+            model="spectrum",
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",

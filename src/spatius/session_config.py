@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -56,6 +57,70 @@ class OggOpusEncoderConfig:
 
     frame_duration_ms: int = 20
     application: str = "voip"
+
+
+@dataclass
+class LiveKitEgressConfig:
+    """
+    Configuration for streaming to a LiveKit room.
+
+    When set on a SessionConfig, audio and animation data are streamed to a LiveKit room
+    via the egress service instead of being returned through the WebSocket connection.
+
+    Attributes:
+        url: LiveKit server URL (e.g., wss://livekit.example.com).
+        api_key: Deprecated LiveKit API key. Optional when api_token is provided.
+        api_secret: Deprecated LiveKit API secret. Optional when api_token is provided.
+        api_token: Pre-generated LiveKit access token. Preferred over api_key and
+            api_secret when provided.
+        room_name: LiveKit room name to join.
+        publisher_id: Publisher identity in the room.
+        extra_attributes: Additional key-value attributes for the LiveKit participant.
+        idle_timeout: Idle timeout in seconds for egress connection auto-close. 0 means
+            use server defaults.
+    """
+
+    url: str = ""
+    # deprecated
+    api_key: str = field(default="", repr=False)
+    # deprecated
+    api_secret: str = field(default="", repr=False)
+    api_token: str = field(default="", repr=False)
+    room_name: str = ""
+    publisher_id: str = ""
+    extra_attributes: dict[str, str] = field(default_factory=dict)
+    idle_timeout: int = 0
+
+    def __post_init__(self) -> None:
+        if self.api_key or self.api_secret:
+            warnings.warn(
+                "LiveKitEgressConfig.api_key and LiveKitEgressConfig.api_secret are "
+                "deprecated and will be removed in a future release; use api_token "
+                "instead.",
+                FutureWarning,
+                stacklevel=2,
+            )
+
+
+@dataclass
+class AgoraEgressConfig:
+    """
+    Configuration for streaming to an Agora channel.
+
+    When set on a SessionConfig, audio and animation data are streamed to an Agora channel
+    via the egress service instead of being returned through the WebSocket connection.
+
+    Attributes:
+        channel_name: Agora channel name to join.
+        token: Agora token for authentication (optional for testing).
+        uid: Publisher UID in the channel (0 for auto-assign).
+        publisher_id: Publisher identity/name.
+    """
+
+    channel_name: str = ""
+    token: str = field(default="", repr=False)
+    uid: int = 0
+    publisher_id: str = ""
 
 
 def _require_nonempty_string(name: str, value: str) -> None:
@@ -152,8 +217,9 @@ def _console_endpoint_url_for_region(region: str) -> str:
     return f"https://console.{region}.{_endpoint_domain_for_region(region)}/v1/console"
 
 
-def _ingress_endpoint_url_for_region(region: str) -> str:
-    return f"wss://api.{region}.{_endpoint_domain_for_region(region)}/v3/driveningress"
+def _ingress_endpoint_url_for_region(region: str, model: str) -> str:
+    version = "v3" if model == "spectrum" else "v2"
+    return f"wss://api.{region}.{_endpoint_domain_for_region(region)}/{version}/driveningress"
 
 
 @dataclass
@@ -217,10 +283,14 @@ class SessionConfig:
     region: str = DEFAULT_REGION_REQUEST
     console_endpoint_url: str = ""
     ingress_endpoint_url: str = ""
-    transport: Optional[TransportConfig] = None
+    livekit_egress: Optional[LiveKitEgressConfig] = None
+    agora_egress: Optional[AgoraEgressConfig] = None
     extra_params: dict[str, str] = field(default_factory=dict)
+    model: str = "prism"
+    transport: Optional[TransportConfig] = None
 
     def __post_init__(self) -> None:
+        self.validate_model()
         self.audio_format = AudioFormat(self.audio_format)
         if self.transport is not None and not isinstance(
             self.transport,
@@ -232,6 +302,16 @@ class SessionConfig:
         self.region = self.region.strip()
         if self._has_concrete_region():
             self.apply_resolved_region(self.region)
+
+    def validate_model(self) -> None:
+        if self.model not in ("prism", "spectrum"):
+            raise ValueError(f"Unknown avatar model {self.model!r}")
+        if self.model == "prism" and self.transport is not None:
+            raise ValueError("transport requires model='spectrum'")
+        if self.model == "spectrum" and (
+            self.livekit_egress is not None or self.agora_egress is not None
+        ):
+            raise ValueError("livekit_egress and agora_egress require model='prism'")
 
     def _has_concrete_region(self) -> bool:
         return bool(self.region) and self.region != DEFAULT_REGION_REQUEST
@@ -248,7 +328,7 @@ class SessionConfig:
         if not self.console_endpoint_url:
             self.console_endpoint_url = _console_endpoint_url_for_region(self.region)
         if not self.ingress_endpoint_url:
-            self.ingress_endpoint_url = _ingress_endpoint_url_for_region(self.region)
+            self.ingress_endpoint_url = _ingress_endpoint_url_for_region(self.region, self.model)
 
 
 def _noop_transport_frames(data: bytes, last: bool) -> None:
@@ -281,8 +361,11 @@ def new_avatar_session(
     region: str = DEFAULT_REGION_REQUEST,
     console_endpoint_url: str = "",
     ingress_endpoint_url: str = "",
-    transport: Optional[TransportConfig] = None,
+    livekit_egress: Optional[LiveKitEgressConfig] = None,
+    agora_egress: Optional[AgoraEgressConfig] = None,
     extra_params: Optional[dict[str, str]] = None,
+    model: str = "prism",
+    transport: Optional[TransportConfig] = None,
 ) -> "AvatarSession":
     """
     Args:
@@ -312,7 +395,8 @@ def new_avatar_session(
         console_endpoint_url: Optional explicit Console API URL. Overrides ``region``.
         ingress_endpoint_url: Optional explicit ingress WebSocket URL. Overrides
             ``region``.
-        transport: Optional LiveKit, Agora, or WebSocket output configuration. None
+        model: "prism" (default, V2) or "spectrum" (V3).
+        transport: Optional Spectrum LiveKit, Agora, or WebSocket output configuration. None
             returns motion on the WebSocket.
         extra_params: Optional extension parameters sent during the WebSocket session
             handshake. Keys and values must be strings.
@@ -345,6 +429,9 @@ def new_avatar_session(
         region=region,
         console_endpoint_url=console_endpoint_url,
         ingress_endpoint_url=ingress_endpoint_url,
+        model=model,
+        livekit_egress=livekit_egress,
+        agora_egress=agora_egress,
         transport=transport,
         extra_params=dict(extra_params or {}),
     )

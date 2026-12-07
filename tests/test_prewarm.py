@@ -1,3 +1,4 @@
+from importlib import import_module
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
@@ -6,6 +7,9 @@ import spatius.bootstrap as bootstrap
 from spatius import AvatarDetail, new_avatar_session, prewarm
 from spatius.bootstrap import resolve_region
 from spatius.token_cache import clear_cached_session_tokens, store_session_token
+
+
+prewarm_module = import_module("spatius.prewarm")
 
 
 def _region_body(current: str) -> dict:
@@ -33,7 +37,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("spatius.bootstrap.fetch_bootstrap", new=fake_fetch),
-            patch("spatius.prewarm.warm_tls_connection", new=_no_tls_warm),
+            patch.object(prewarm_module, "warm_tls_connection", new=_no_tls_warm),
         ):
             result = await prewarm(app_id="app-1")
 
@@ -44,7 +48,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(
             result.ingress_endpoint_url,
-            "wss://api.eu-central.spatius.ai/v3/driveningress",
+            "wss://api.eu-central.spatius.ai/v2/driveningress",
         )
         self.assertFalse(result.session_token_prefetched)
 
@@ -62,7 +66,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("spatius.bootstrap.fetch_bootstrap", new=fail_fetch),
-            patch("spatius.prewarm.warm_tls_connection", new=_no_tls_warm),
+            patch.object(prewarm_module, "warm_tls_connection", new=_no_tls_warm),
         ):
             result = await prewarm(app_id="app-1", region="ap-southeast")
 
@@ -76,7 +80,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
             return True
 
         with (
-            patch("spatius.prewarm.warm_tls_connection", new=fake_warm),
+            patch.object(prewarm_module, "warm_tls_connection", new=fake_warm),
             patch("spatius.bootstrap.fetch_bootstrap", new=self._eu_fetch),
         ):
             result = await prewarm(app_id="app-1")
@@ -89,7 +93,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
 
     async def test_tls_warm_failure_is_best_effort(self):
         with (
-            patch("spatius.prewarm.warm_tls_connection", new=_no_tls_warm),
+            patch.object(prewarm_module, "warm_tls_connection", new=_no_tls_warm),
             patch("spatius.bootstrap.fetch_bootstrap", new=self._eu_fetch),
         ):
             result = await prewarm(app_id="app-1")
@@ -101,7 +105,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
         async def fail_resolve(*_args, **_kwargs):
             raise RuntimeError("boom")
 
-        with patch("spatius.prewarm.resolve_session_endpoints", new=fail_resolve):
+        with patch.object(prewarm_module, "resolve_session_endpoints", new=fail_resolve):
             result = await prewarm(app_id="app-1")
 
         self.assertIsNone(result.region)
@@ -113,8 +117,8 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("spatius.bootstrap.fetch_bootstrap", new=self._eu_fetch),
-            patch("spatius.prewarm.fetch_session_token", new=fake_token),
-            patch("spatius.prewarm.warm_tls_connection", new=_no_tls_warm),
+            patch.object(prewarm_module, "fetch_session_token", new=fake_token),
+            patch.object(prewarm_module, "warm_tls_connection", new=_no_tls_warm),
         ):
             result = await prewarm(
                 app_id="app-1", api_key="api", prefetch_session_token=True
@@ -125,6 +129,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
             app_id="app-1",
             api_key="api",
             avatar_id="avatar",
+            model="spectrum",
             region="eu-central",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
         )
@@ -149,7 +154,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
     async def test_prefetch_requires_api_key(self):
         with (
             patch("spatius.bootstrap.fetch_bootstrap", new=self._eu_fetch),
-            patch("spatius.prewarm.warm_tls_connection", new=_no_tls_warm),
+            patch.object(prewarm_module, "warm_tls_connection", new=_no_tls_warm),
         ):
             with self.assertLogs("spatius.prewarm", level="WARNING"):
                 result = await prewarm(app_id="app-1", prefetch_session_token=True)
@@ -183,8 +188,8 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch("spatius.bootstrap.fetch_bootstrap", new=self._eu_fetch),
-            patch("spatius.prewarm.fetch_session_token", new=fail_token),
-            patch("spatius.prewarm.warm_tls_connection", new=_no_tls_warm),
+            patch.object(prewarm_module, "fetch_session_token", new=fail_token),
+            patch.object(prewarm_module, "warm_tls_connection", new=_no_tls_warm),
         ):
             result = await prewarm(
                 app_id="app-1", api_key="api", prefetch_session_token=True
@@ -211,11 +216,11 @@ class TestPrewarmTelemetry(unittest.IsolatedAsyncioTestCase):
     async def test_prewarm_emits_span_and_duration_metric(self):
         span = MagicMock()
         with (
-            patch("spatius.prewarm.start_span", return_value=span) as start_span,
-            patch("spatius.prewarm.finish_span") as finish_span,
-            patch("spatius.prewarm.record_metric") as record_metric,
+            patch.object(prewarm_module, "start_span", return_value=span) as start_span,
+            patch.object(prewarm_module, "finish_span") as finish_span,
+            patch.object(prewarm_module, "record_metric") as record_metric,
             patch("spatius.bootstrap.fetch_bootstrap", new=TestPrewarm._eu_fetch),
-            patch("spatius.prewarm.warm_tls_connection", new=_no_tls_warm),
+            patch.object(prewarm_module, "warm_tls_connection", new=_no_tls_warm),
         ):
             result = await prewarm(app_id="app-1")
 
@@ -242,8 +247,8 @@ class TestPrewarmTelemetry(unittest.IsolatedAsyncioTestCase):
             raise RuntimeError("boom")
 
         with (
-            patch("spatius.prewarm.resolve_session_endpoints", new=fail_resolve),
-            patch("spatius.prewarm.record_metric") as record_metric,
+            patch.object(prewarm_module, "resolve_session_endpoints", new=fail_resolve),
+            patch.object(prewarm_module, "record_metric") as record_metric,
         ):
             result = await prewarm(app_id="app-1")
 

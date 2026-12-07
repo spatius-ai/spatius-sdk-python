@@ -63,6 +63,7 @@ async def prewarm(
     prefetch_session_token: bool = False,
     session_expire_at: Optional[datetime] = None,
     timeout: float = RESOLVE_TIMEOUT_S,
+    model: str = "prism",
 ) -> PrewarmResult:
     """Warm region resolution and connection state ahead of session creation.
 
@@ -88,6 +89,8 @@ async def prewarm(
     Returns:
         A ``PrewarmResult`` describing what was warmed. Never raises.
     """
+    if model not in ("prism", "spectrum"):
+        raise ValueError(f"Unknown avatar model {model!r}")
     started_at = time.perf_counter()
     span = start_span(
         "spatius.prewarm",
@@ -100,6 +103,7 @@ async def prewarm(
     )
     try:
         result = await _prewarm_impl(
+            model=model,
             app_id=app_id,
             api_key=api_key,
             region=region,
@@ -143,6 +147,7 @@ async def prewarm(
 
 async def _prewarm_impl(
     *,
+    model: str,
     app_id: str,
     api_key: Optional[str],
     region: str,
@@ -157,6 +162,7 @@ async def _prewarm_impl(
     result = PrewarmResult()
     try:
         config = SessionConfig(
+            model=model,
             app_id=app_id,
             api_key=api_key or "",
             region=region,

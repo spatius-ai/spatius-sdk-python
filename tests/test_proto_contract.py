@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from google.protobuf.descriptor import FieldDescriptor
 
-from spatius.proto.generated import message_pb2
+from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
 
 def _fields(message_type):
@@ -143,7 +143,7 @@ def test_livekit_preserves_extra_attributes_and_transport_oneof():
 
 
 def test_public_proto_has_no_comments_or_service_dependencies():
-    source = Path(__file__).resolve().parents[1] / "proto" / "message.proto"
+    source = Path(__file__).resolve().parents[1] / "proto" / "spectrum" / "spectrum.proto"
     text = source.read_text()
     assert "//" not in text
     assert "/*" not in text

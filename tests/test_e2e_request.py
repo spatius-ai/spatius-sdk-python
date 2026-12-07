@@ -11,7 +11,7 @@ from spatius import (
     SessionTokenError,
     new_avatar_session,
 )
-from spatius.proto.generated import message_pb2
+from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
 
 def _require_env(*names: str) -> dict[str, str]:
@@ -138,6 +138,7 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
         audio_bytes = audio_path.read_bytes()
         collector = _MotionCollector()
         session = new_avatar_session(
+            model="spectrum",
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),

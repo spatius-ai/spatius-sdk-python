@@ -129,6 +129,7 @@ async def handle_generate(request: web.Request) -> web.Response:
         collector.done.set()
 
     session = new_avatar_session(
+        model="spectrum",
         api_key=sdk_cfg["api_key"],
         app_id=sdk_cfg["app_id"],
         region=sdk_cfg["region"],

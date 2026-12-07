@@ -14,7 +14,7 @@ from spatius import (
     configure_telemetry,
     shutdown_telemetry,
 )
-from spatius.proto.generated import message_pb2
+from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
 
 class _SpanExporter:
@@ -199,6 +199,7 @@ class TestTracePropagation(unittest.IsolatedAsyncioTestCase):
         ):
             session = AvatarSession(
                 SessionConfig(
+                    model="spectrum",
                     api_key="api",
                     app_id="app",
                     avatar_id="avatar",

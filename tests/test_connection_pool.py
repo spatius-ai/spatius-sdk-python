@@ -12,7 +12,7 @@ from typing import Optional
 from unittest.mock import patch
 
 from spatius import AvatarDetail
-from spatius.proto.generated import message_pb2
+from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
 
 class _DummyTask:
