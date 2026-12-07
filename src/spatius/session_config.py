@@ -128,6 +128,21 @@ def _require_nonempty_string(name: str, value: str) -> None:
         raise ValueError(f"{name} must be a nonempty string")
 
 
+def _validate_room_session(room_session: str) -> None:
+    if not isinstance(room_session, str) or not room_session.strip():
+        raise ValueError("room_session must be a nonblank string")
+
+
+@dataclass
+class TRTCEgressConfig:
+    """Publish Prism output to TRTC using the opaque room credential unchanged."""
+
+    room_session: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        _validate_room_session(self.room_session)
+
+
 @dataclass
 class WebSocketTransportConfig:
     """Return motion data through the session's WebSocket connection."""
@@ -202,8 +217,21 @@ class AgoraTransportConfig:
             raise ValueError("uid must be an integer from 1 to 4294967295")
 
 
+@dataclass
+class TRTCTransportConfig:
+    """Publish Spectrum output to TRTC using the opaque room credential unchanged."""
+
+    room_session: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        _validate_room_session(self.room_session)
+
+
 TransportConfig = (
-    WebSocketTransportConfig | LiveKitTransportConfig | AgoraTransportConfig
+    WebSocketTransportConfig
+    | LiveKitTransportConfig
+    | AgoraTransportConfig
+    | TRTCTransportConfig
 )
 
 
@@ -259,8 +287,9 @@ class SessionConfig:
             region composition entirely.
         console_endpoint_url: URL for the console API endpoint.
         ingress_endpoint_url: URL for the ingress websocket endpoint.
+        trtc_egress: Optional TRTC output configuration for Prism.
         transport: Output transport configuration. None returns motion on WebSocket.
-            Set LiveKitTransportConfig or AgoraTransportConfig to publish to RTC.
+            For Spectrum, set a LiveKit, Agora, or TRTC transport to publish to RTC.
         extra_params: Optional extension parameters sent during the WebSocket session
             handshake.
     """
@@ -288,13 +317,14 @@ class SessionConfig:
     extra_params: dict[str, str] = field(default_factory=dict)
     model: str = "prism"
     transport: Optional[TransportConfig] = None
+    trtc_egress: Optional[TRTCEgressConfig] = None
 
     def __post_init__(self) -> None:
         self.validate_model()
         self.audio_format = AudioFormat(self.audio_format)
         if self.transport is not None and not isinstance(
             self.transport,
-            (WebSocketTransportConfig, LiveKitTransportConfig, AgoraTransportConfig),
+            (WebSocketTransportConfig, LiveKitTransportConfig, AgoraTransportConfig, TRTCTransportConfig),
         ):
             raise ValueError(
                 "transport must be a supported transport configuration or None"
@@ -308,6 +338,13 @@ class SessionConfig:
             raise ValueError(f"Unknown avatar model {self.model!r}")
         if self.model == "prism" and self.transport is not None:
             raise ValueError("transport requires model='spectrum'")
+        if self.trtc_egress is not None:
+            if self.model != "prism":
+                raise ValueError("trtc_egress requires model='prism'")
+            if not isinstance(self.trtc_egress, TRTCEgressConfig):
+                raise ValueError("trtc_egress must be a TRTCEgressConfig")
+            if self.livekit_egress is not None or self.agora_egress is not None:
+                raise ValueError("trtc_egress cannot be combined with another egress")
         if self.model == "spectrum" and (
             self.livekit_egress is not None or self.agora_egress is not None
         ):
@@ -363,6 +400,7 @@ def new_avatar_session(
     ingress_endpoint_url: str = "",
     livekit_egress: Optional[LiveKitEgressConfig] = None,
     agora_egress: Optional[AgoraEgressConfig] = None,
+    trtc_egress: Optional[TRTCEgressConfig] = None,
     extra_params: Optional[dict[str, str]] = None,
     model: str = "prism",
     transport: Optional[TransportConfig] = None,
@@ -396,7 +434,8 @@ def new_avatar_session(
         ingress_endpoint_url: Optional explicit ingress WebSocket URL. Overrides
             ``region``.
         model: "prism" (default, V2) or "spectrum" (V3).
-        transport: Optional Spectrum LiveKit, Agora, or WebSocket output configuration. None
+        trtc_egress: Optional Prism TRTC output configuration.
+        transport: Optional Spectrum LiveKit, Agora, TRTC, or WebSocket output configuration. None
             returns motion on the WebSocket.
         extra_params: Optional extension parameters sent during the WebSocket session
             handshake. Keys and values must be strings.
@@ -432,6 +471,7 @@ def new_avatar_session(
         model=model,
         livekit_egress=livekit_egress,
         agora_egress=agora_egress,
+        trtc_egress=trtc_egress,
         transport=transport,
         extra_params=dict(extra_params or {}),
     )

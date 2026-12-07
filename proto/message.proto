@@ -27,6 +27,7 @@ enum EgressType {
   EGRESS_TYPE_UNSPECIFIED = 0;
   EGRESS_TYPE_LIVEKIT = 1;
   EGRESS_TYPE_AGORA = 2;
+  EGRESS_TYPE_TRTC = 3;
 }
 
 message LiveKitEgressConfig {
@@ -47,6 +48,10 @@ message AgoraEgressConfig {
   string publisher_id = 4;
 }
 
+message TRTCEgressConfig {
+  string room_session = 1;
+}
+
 message ClientConfigureSession {
   int32 sample_rate = 1;
   int32 bitrate = 2;
@@ -56,6 +61,7 @@ message ClientConfigureSession {
   LiveKitEgressConfig livekit_egress = 6;
   AgoraEgressConfig agora_egress = 7;
   map<string, string> extra_params = 8;
+  TRTCEgressConfig trtc_egress = 9;
 }
 
 message ServerConfirmSession {

@@ -29,6 +29,7 @@ from .session_config import (
     LiveKitTransportConfig,
     OggOpusEncoderConfig,
     SessionConfig,
+    TRTCTransportConfig,
     WebSocketTransportConfig,
 )
 from .token_cache import get_cached_session_token
@@ -51,6 +52,13 @@ INGRESS_WEBSOCKET_PATH = "/websocket"
 HANDSHAKE_TIMEOUT_S = 10.0
 
 logger = logging.getLogger(__name__)
+
+
+class _NoWireDebug(logging.LoggerAdapter):
+    """Keep websockets from dumping credential-bearing frames at DEBUG."""
+
+    def isEnabledFor(self, level: int) -> bool:
+        return level > logging.DEBUG and super().isEnabledFor(level)
 
 
 class _TurnPhase(Enum):
@@ -507,6 +515,10 @@ class AvatarSession:
 
         try:
             connect_kwargs: dict[str, Any] = {_HEADERS_KWARG: headers}
+            if self._egress_type() == "trtc":
+                connect_kwargs["logger"] = _NoWireDebug(
+                    logging.getLogger("websockets.client"), {}
+                )
             if ws_scheme == "wss":
                 # share the process-wide TLS context so session tickets from
                 # earlier connections (e.g. prewarm) are reused
@@ -608,6 +620,12 @@ class AvatarSession:
                 self._config.agora_egress.publisher_id
             )
 
+        if self._config.trtc_egress is not None:
+            msg.client_configure_session.egress_type = prism_pb.EGRESS_TYPE_TRTC
+            msg.client_configure_session.trtc_egress.room_session = (
+                self._config.trtc_egress.room_session
+            )
+
         try:
             await self._connection.send(msg.SerializeToString())
         except Exception as e:
@@ -651,6 +669,8 @@ class AvatarSession:
             agora.channel_name = transport.channel_name
             agora.token = transport.token
             agora.uid = transport.uid
+        elif isinstance(transport, TRTCTransportConfig):
+            config.transport.trtc.room_session = transport.room_session
         elif transport is not None:
             raise ValueError("Unsupported transport configuration")
 
@@ -742,11 +762,15 @@ class AvatarSession:
             phase="websocket_handshake",
         )
 
-    def _telemetry_egress_type(self) -> str:
+    def _egress_type(self) -> str:
         if self._config.livekit_egress is not None or isinstance(self._config.transport, LiveKitTransportConfig):
             return "livekit"
         if self._config.agora_egress is not None or isinstance(self._config.transport, AgoraTransportConfig):
             return "agora"
+        if self._config.trtc_egress is not None or isinstance(
+            self._config.transport, TRTCTransportConfig
+        ):
+            return "trtc"
         return "websocket"
 
     def _telemetry_metric_attributes(
@@ -755,7 +779,7 @@ class AvatarSession:
         attributes: dict[str, Any] = {
             "region": self._config.region,
             "audio_format": self._config.audio_format.value,
-            "egress_type": self._telemetry_egress_type(),
+            "egress_type": self._egress_type(),
         }
         if success is not None:
             attributes["success"] = success
@@ -1403,6 +1427,7 @@ class AvatarSession:
             if (
                 "livekit" in detail_text
                 or "agora" in detail_text
+                or "trtc" in detail_text
                 or "egress" in detail_text
             ):
                 return AvatarSDKErrorCode.invalidEgressConfig
@@ -1443,7 +1468,10 @@ class AvatarSession:
             or "no audio input for" in detail_text
         ):
             return AvatarSDKErrorCode.idleTimeout
-        if "livekit_egress" in detail_text or "agora_egress" in detail_text:
+        if any(
+            name in detail_text
+            for name in ("livekit_egress", "agora_egress", "trtc_egress", "trtc requires")
+        ):
             return AvatarSDKErrorCode.invalidEgressConfig
         if (
             "missing livekit credentials" in detail_text
