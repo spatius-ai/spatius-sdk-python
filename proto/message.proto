@@ -27,6 +27,7 @@ enum EgressType {
   EGRESS_TYPE_UNSPECIFIED = 0;
   EGRESS_TYPE_LIVEKIT = 1;
   EGRESS_TYPE_AGORA = 2;
+  EGRESS_TYPE_TRTC = 3;
 }
 
 message LiveKitEgressConfig {
@@ -47,6 +48,22 @@ message AgoraEgressConfig {
   string publisher_id = 4;
 }
 
+message TRTCEgressConfig {
+  reserved 1;
+  reserved "room_session";
+  uint32 sdk_app_id = 2;
+  string user_id = 3;
+  string user_sig = 4;
+  uint32 room_id = 5;
+  string str_room_id = 6;
+  optional int32 role = 7;
+  string stream_id = 8;
+  string user_define_record_id = 9;
+  string private_map_key = 10;
+  string business_info = 11;
+  optional int32 scene = 12;
+}
+
 message ClientConfigureSession {
   int32 sample_rate = 1;
   int32 bitrate = 2;
@@ -56,6 +73,7 @@ message ClientConfigureSession {
   LiveKitEgressConfig livekit_egress = 6;
   AgoraEgressConfig agora_egress = 7;
   map<string, string> extra_params = 8;
+  TRTCEgressConfig trtc_egress = 9;
 }
 
 message ServerConfirmSession {

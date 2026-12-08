@@ -119,6 +119,7 @@ message TransportConfig {
     WebSocketTransportConfig websocket = 1;
     LiveKitTransportConfig livekit = 2;
     AgoraTransportConfig agora = 3;
+    TRTCTransportConfig trtc = 4;
   }
 }
 
@@ -136,4 +137,20 @@ message AgoraTransportConfig {
   string channel_name = 1;
   string token = 2;
   uint32 uid = 3;
+}
+
+message TRTCTransportConfig {
+  reserved 1;
+  reserved "room_session";
+  uint32 sdk_app_id = 2;
+  string user_id = 3;
+  string user_sig = 4;
+  uint32 room_id = 5;
+  string str_room_id = 6;
+  optional int32 role = 7;
+  string stream_id = 8;
+  string user_define_record_id = 9;
+  string private_map_key = 10;
+  string business_info = 11;
+  optional int32 scene = 12;
 }

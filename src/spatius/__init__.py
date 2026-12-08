@@ -11,9 +11,11 @@ from .session_config import (
     SessionConfig,
     LiveKitEgressConfig,
     AgoraEgressConfig,
+    TRTCEgressConfig,
     WebSocketTransportConfig,
     LiveKitTransportConfig,
     AgoraTransportConfig,
+    TRTCTransportConfig,
     new_avatar_session,
 )
 from .logid import generate_log_id
@@ -41,9 +43,11 @@ __all__ = [
     "SessionConfig",
     "LiveKitEgressConfig",
     "AgoraEgressConfig",
+    "TRTCEgressConfig",
     "WebSocketTransportConfig",
     "LiveKitTransportConfig",
     "AgoraTransportConfig",
+    "TRTCTransportConfig",
     "generate_log_id",
     "prewarm",
     "PrewarmResult",

@@ -128,6 +128,61 @@ def _require_nonempty_string(name: str, value: str) -> None:
         raise ValueError(f"{name} must be a nonempty string")
 
 
+@dataclass(frozen=True)
+class _TRTCParams:
+    sdk_app_id: int
+    user_id: str
+    user_sig: str = field(repr=False)
+    room_id: int = 0
+    str_room_id: str = ""
+    role: Optional[int] = None  # 20: anchor; 21: audience
+    stream_id: str = ""
+    user_define_record_id: str = ""
+    private_map_key: str = field(default="", repr=False)
+    business_info: str = field(default="", repr=False)
+    scene: Optional[int] = None  # 0: VideoCall; 1: Live; 2: AudioCall; 3: VoiceChatRoom
+
+    def __post_init__(self) -> None:
+        for name, minimum in (("sdk_app_id", 1), ("room_id", 0)):
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not minimum <= value < 2**32
+            ):
+                raise ValueError(
+                    f"{name} must be an integer from {minimum} to 4294967295"
+                )
+        for name in ("user_id", "user_sig"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a nonblank string")
+        for name in (
+            "str_room_id",
+            "stream_id",
+            "user_define_record_id",
+            "private_map_key",
+            "business_info",
+        ):
+            if not isinstance(getattr(self, name), str):
+                raise ValueError(f"{name} must be a string")
+        if bool(self.room_id) == bool(self.str_room_id):
+            raise ValueError("set exactly one of room_id and str_room_id")
+        for name, allowed in (("role", (20, 21)), ("scene", (0, 1, 2, 3))):
+            value = getattr(self, name)
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value not in allowed
+            ):
+                raise ValueError(f"{name} must be one of {allowed}")
+
+
+@dataclass(frozen=True)
+class TRTCEgressConfig(_TRTCParams):
+    """Publish Prism output to a TRTC room identified by room_id or str_room_id."""
+
+
 @dataclass
 class WebSocketTransportConfig:
     """Return motion data through the session's WebSocket connection."""
@@ -202,8 +257,16 @@ class AgoraTransportConfig:
             raise ValueError("uid must be an integer from 1 to 4294967295")
 
 
+@dataclass(frozen=True)
+class TRTCTransportConfig(_TRTCParams):
+    """Publish Spectrum output to a TRTC room identified by room_id or str_room_id."""
+
+
 TransportConfig = (
-    WebSocketTransportConfig | LiveKitTransportConfig | AgoraTransportConfig
+    WebSocketTransportConfig
+    | LiveKitTransportConfig
+    | AgoraTransportConfig
+    | TRTCTransportConfig
 )
 
 
@@ -259,8 +322,9 @@ class SessionConfig:
             region composition entirely.
         console_endpoint_url: URL for the console API endpoint.
         ingress_endpoint_url: URL for the ingress websocket endpoint.
+        trtc_egress: Optional TRTC output configuration for Prism.
         transport: Output transport configuration. None returns motion on WebSocket.
-            Set LiveKitTransportConfig or AgoraTransportConfig to publish to RTC.
+            For Spectrum, set a LiveKit, Agora, or TRTC transport to publish to RTC.
         extra_params: Optional extension parameters sent during the WebSocket session
             handshake.
     """
@@ -288,13 +352,14 @@ class SessionConfig:
     extra_params: dict[str, str] = field(default_factory=dict)
     model: str = "prism"
     transport: Optional[TransportConfig] = None
+    trtc_egress: Optional[TRTCEgressConfig] = None
 
     def __post_init__(self) -> None:
         self.validate_model()
         self.audio_format = AudioFormat(self.audio_format)
         if self.transport is not None and not isinstance(
             self.transport,
-            (WebSocketTransportConfig, LiveKitTransportConfig, AgoraTransportConfig),
+            (WebSocketTransportConfig, LiveKitTransportConfig, AgoraTransportConfig, TRTCTransportConfig),
         ):
             raise ValueError(
                 "transport must be a supported transport configuration or None"
@@ -308,6 +373,13 @@ class SessionConfig:
             raise ValueError(f"Unknown avatar model {self.model!r}")
         if self.model == "prism" and self.transport is not None:
             raise ValueError("transport requires model='spectrum'")
+        if self.trtc_egress is not None:
+            if self.model != "prism":
+                raise ValueError("trtc_egress requires model='prism'")
+            if not isinstance(self.trtc_egress, TRTCEgressConfig):
+                raise ValueError("trtc_egress must be a TRTCEgressConfig")
+            if self.livekit_egress is not None or self.agora_egress is not None:
+                raise ValueError("trtc_egress cannot be combined with another egress")
         if self.model == "spectrum" and (
             self.livekit_egress is not None or self.agora_egress is not None
         ):
@@ -363,6 +435,7 @@ def new_avatar_session(
     ingress_endpoint_url: str = "",
     livekit_egress: Optional[LiveKitEgressConfig] = None,
     agora_egress: Optional[AgoraEgressConfig] = None,
+    trtc_egress: Optional[TRTCEgressConfig] = None,
     extra_params: Optional[dict[str, str]] = None,
     model: str = "prism",
     transport: Optional[TransportConfig] = None,
@@ -396,7 +469,8 @@ def new_avatar_session(
         ingress_endpoint_url: Optional explicit ingress WebSocket URL. Overrides
             ``region``.
         model: "prism" (default, V2) or "spectrum" (V3).
-        transport: Optional Spectrum LiveKit, Agora, or WebSocket output configuration. None
+        trtc_egress: Optional Prism TRTC output configuration.
+        transport: Optional Spectrum LiveKit, Agora, TRTC, or WebSocket output configuration. None
             returns motion on the WebSocket.
         extra_params: Optional extension parameters sent during the WebSocket session
             handshake. Keys and values must be strings.
@@ -432,6 +506,7 @@ def new_avatar_session(
         model=model,
         livekit_egress=livekit_egress,
         agora_egress=agora_egress,
+        trtc_egress=trtc_egress,
         transport=transport,
         extra_params=dict(extra_params or {}),
     )
