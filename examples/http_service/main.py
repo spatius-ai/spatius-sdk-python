@@ -29,7 +29,7 @@ from typing import Any, Optional
 
 from aiohttp import web
 
-from spatius import AvatarSDKError, SessionTokenError, new_avatar_session
+from spatius import AvatarSDKError, SessionTokenError, new_spectrum_session
 
 _AUDIO_RE = re.compile(r"^audio_(?P<rate>\d+)\.pcm$")
 
@@ -128,8 +128,7 @@ async def handle_generate(request: web.Request) -> web.Response:
             collector.error = Exception("session_closed_before_final_frame")
         collector.done.set()
 
-    session = new_avatar_session(
-        model="spectrum",
+    session = new_spectrum_session(
         api_key=sdk_cfg["api_key"],
         app_id=sdk_cfg["app_id"],
         region=sdk_cfg["region"],

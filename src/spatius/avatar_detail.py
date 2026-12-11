@@ -10,7 +10,7 @@ import aiohttp
 
 from .errors import AvatarSDKError, AvatarSDKErrorCode
 from .net import new_connector
-from .session_config import SessionConfig
+from .session_config import SpectrumSessionConfig
 
 AVATAR_DETAIL_TIMEOUT_S = 10.0
 
@@ -27,7 +27,7 @@ class AvatarDetail:
     default_emotion: str
 
 
-def _detail_endpoint(config: SessionConfig) -> str:
+def _detail_endpoint(config: SpectrumSessionConfig) -> str:
     parsed = urlparse(config.ingress_endpoint_url)
     schemes = {"ws": "http", "wss": "https", "http": "http", "https": "https"}
     try:
@@ -76,7 +76,7 @@ def _parse_avatar_detail(payload: object) -> AvatarDetail:
 
 
 async def fetch_avatar_detail(
-    config: SessionConfig, session_token: str
+    config: SpectrumSessionConfig, session_token: str
 ) -> AvatarDetail:
     endpoint = _detail_endpoint(config)
     headers = {

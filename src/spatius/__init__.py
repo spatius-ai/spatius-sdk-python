@@ -1,14 +1,17 @@
 """Spatius Python SDK for avatar sessions."""
 
 from importlib.metadata import PackageNotFoundError, version
+from typing import TYPE_CHECKING
 
 from .avatar_detail import AvatarDetail
-from .avatar_session import AvatarSession
+from .avatar_session import PrismSession, SpectrumSession, __getattr__ as __getattr__
 from .errors import AvatarSDKError, AvatarSDKErrorCode, SessionTokenError
 from .session_config import (
     AudioFormat,
     OggOpusEncoderConfig,
     SessionConfig,
+    PrismSessionConfig,
+    SpectrumSessionConfig,
     LiveKitEgressConfig,
     AgoraEgressConfig,
     TRTCEgressConfig,
@@ -17,6 +20,8 @@ from .session_config import (
     AgoraTransportConfig,
     TRTCTransportConfig,
     new_avatar_session,
+    new_prism_session,
+    new_spectrum_session,
 )
 from .logid import generate_log_id
 from .prewarm import PrewarmResult, prewarm
@@ -33,6 +38,12 @@ except PackageNotFoundError:  # pragma: no cover - only when imported without in
 
 __all__ = [
     "AvatarSession",
+    "PrismSession",
+    "SpectrumSession",
+    "PrismSessionConfig",
+    "SpectrumSessionConfig",
+    "new_prism_session",
+    "new_spectrum_session",
     "AvatarDetail",
     "SessionTokenError",
     "AvatarSDKError",
@@ -55,3 +66,7 @@ __all__ = [
     "configure_telemetry",
     "shutdown_telemetry",
 ]
+
+
+if TYPE_CHECKING:
+    AvatarSession = PrismSession

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import spatius.bootstrap as bootstrap
-from spatius import AvatarDetail, new_avatar_session, prewarm
+from spatius import AvatarDetail, new_prism_session, new_spectrum_session, prewarm
 from spatius.bootstrap import resolve_region
 from spatius.token_cache import clear_cached_session_tokens, store_session_token
 
@@ -125,11 +125,10 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
             )
         self.assertTrue(result.session_token_prefetched)
 
-        session = new_avatar_session(
+        session = new_spectrum_session(
             app_id="app-1",
             api_key="api",
             avatar_id="avatar",
-            model="spectrum",
             region="eu-central",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
         )
@@ -168,7 +167,7 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
             token="tok-stale",
             expire_at=datetime.now(timezone.utc) + timedelta(seconds=30),
         )
-        session = new_avatar_session(
+        session = new_prism_session(
             app_id="app-1",
             api_key="api",
             region="eu-central",
@@ -279,7 +278,7 @@ class TestInitCacheTelemetry(unittest.IsolatedAsyncioTestCase):
             token="tok-cached",
             expire_at=datetime.now(timezone.utc) + timedelta(hours=1),
         )
-        session = new_avatar_session(
+        session = new_prism_session(
             app_id="app-1",
             api_key="api",
             region="eu-central",
@@ -301,7 +300,7 @@ class TestInitCacheTelemetry(unittest.IsolatedAsyncioTestCase):
         bootstrap._cached_region = "eu-central"
         bootstrap._cached_at = bootstrap.time.monotonic()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             app_id="app-1",
             api_key="api",
             region="auto",

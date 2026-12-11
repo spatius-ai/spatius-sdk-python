@@ -20,7 +20,7 @@ from spatius import (
     AudioFormat,
     OggOpusEncoderConfig,
     SessionTokenError,
-    new_avatar_session,
+    new_spectrum_session,
 )
 
 # Configuration
@@ -105,8 +105,7 @@ async def main():
     use_internal_encoder = load_use_internal_ogg_opus_encoder()
 
     # Create avatar session
-    session = new_avatar_session(
-        model="spectrum",
+    session = new_spectrum_session(
         api_key=config["api_key"],
         app_id=config["app_id"],
         use_query_auth=config["use_query_auth"],

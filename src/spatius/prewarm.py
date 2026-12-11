@@ -27,7 +27,7 @@ from typing import List, Optional
 from .avatar_session import fetch_session_token, resolve_session_endpoints
 from .bootstrap import RESOLVE_TIMEOUT_S
 from .net import host_port_for_url, warm_tls_connection
-from .session_config import DEFAULT_REGION_REQUEST, SessionConfig
+from .session_config import DEFAULT_REGION_REQUEST, PrismSessionConfig, SpectrumSessionConfig, _SessionConfig
 from .telemetry import finish_span, record_metric, set_resource_context, start_span
 from .token_cache import store_session_token
 
@@ -161,8 +161,8 @@ async def _prewarm_impl(
 ) -> PrewarmResult:
     result = PrewarmResult()
     try:
-        config = SessionConfig(
-            model=model,
+        config_type = SpectrumSessionConfig if model == "spectrum" else PrismSessionConfig
+        config = config_type(
             app_id=app_id,
             api_key=api_key or "",
             region=region,
@@ -216,7 +216,7 @@ async def _warm_one(result: PrewarmResult, url: str) -> None:
 
 
 async def _prefetch_token(
-    result: PrewarmResult, config: SessionConfig, *, timeout: float
+    result: PrewarmResult, config: _SessionConfig, *, timeout: float
 ) -> None:
     try:
         token = await fetch_session_token(config, timeout=timeout)

@@ -11,7 +11,8 @@ from spatius import (
     LiveKitEgressConfig,
     TRTCEgressConfig,
     TRTCTransportConfig,
-    new_avatar_session,
+    new_prism_session,
+    new_spectrum_session,
 )
 
 
@@ -48,16 +49,16 @@ def test_invalid_trtc_params(config, overrides, field):
 
 def test_trtc_rejects_wrong_model_or_competing_egress():
     egress = TRTCEgressConfig(**CREDS, room_id=1)
-    with pytest.raises(ValueError, match="prism"):
-        new_avatar_session(model="spectrum", trtc_egress=egress)
-    with pytest.raises(ValueError, match="spectrum"):
-        new_avatar_session(transport=TRTCTransportConfig(**CREDS, room_id=1))
+    with pytest.raises(TypeError, match="trtc_egress"):
+        new_spectrum_session(trtc_egress=egress)
+    with pytest.raises(TypeError, match="transport"):
+        new_prism_session(transport=TRTCTransportConfig(**CREDS, room_id=1))
     for other in (
         dict(livekit_egress=LiveKitEgressConfig()),
         dict(agora_egress=AgoraEgressConfig()),
     ):
         with pytest.raises(ValueError, match="egress"):
-            new_avatar_session(trtc_egress=egress, **other)
+            new_prism_session(trtc_egress=egress, **other)
 
 
 @pytest.mark.parametrize("version", ["v2", "v3"])
@@ -107,10 +108,11 @@ def test_trtc_start_sends_typed_params_without_logging_secrets(
                 dict(trtc_egress=TRTCEgressConfig(**CREDS, **params))
                 if version == "v2"
                 else dict(
-                    model="spectrum", transport=TRTCTransportConfig(**CREDS, **params)
+                    transport=TRTCTransportConfig(**CREDS, **params)
                 )
             )
-            session = new_avatar_session(
+            factory = new_prism_session if version == "v2" else new_spectrum_session
+            session = factory(
                 region="us-west", app_id="app", avatar_id="avatar", **options
             )
             config = session.config
@@ -153,10 +155,11 @@ def test_trtc_server_rejections_do_not_echo_secrets(config):
     options = (
         dict(trtc_egress=params)
         if config is TRTCEgressConfig
-        else dict(model="spectrum", transport=params)
+        else dict(transport=params)
     )
     errors = []
-    session = new_avatar_session(on_error=errors.append, **options)
+    factory = new_prism_session if config is TRTCEgressConfig else new_spectrum_session
+    session = factory(on_error=errors.append, **options)
     msg = session._wire.Message(type=session._wire.MESSAGE_SERVER_ERROR)
     msg.server_error.message = "unsupported business_info: biz-info; map-key; sig! "
     payload = msg.SerializeToString()

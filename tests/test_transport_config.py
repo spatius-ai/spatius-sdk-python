@@ -5,15 +5,15 @@ import pytest
 from spatius import (
     AgoraTransportConfig,
     LiveKitTransportConfig,
-    SessionConfig,
+    SpectrumSessionConfig,
     WebSocketTransportConfig,
-    new_avatar_session,
+    new_spectrum_session,
 )
 
 
 def test_websocket_is_the_default_and_region_endpoints_use_v3():
-    default = SessionConfig(model="spectrum", region="us-west")
-    explicit = SessionConfig(model="spectrum", region="cn-east", transport=WebSocketTransportConfig())
+    default = SpectrumSessionConfig(region="us-west")
+    explicit = SpectrumSessionConfig(region="cn-east", transport=WebSocketTransportConfig())
     assert default.transport is None
     assert (
         default.ingress_endpoint_url == "wss://api.us-west.spatius.ai/v3/driveningress"
@@ -26,8 +26,7 @@ def test_websocket_is_the_default_and_region_endpoints_use_v3():
 
 
 def test_explicit_ingress_url_is_preserved():
-    config = SessionConfig(
-        model="spectrum",
+    config = SpectrumSessionConfig(
         region="us-west", ingress_endpoint_url="ws://localhost/session"
     )
     assert config.ingress_endpoint_url == "ws://localhost/session"
@@ -35,8 +34,7 @@ def test_explicit_ingress_url_is_preserved():
 
 def test_factory_passes_transport_and_keeps_encoder_bitrate_local():
     transport = AgoraTransportConfig(channel_name="room", token="test-token", uid=123)
-    session = new_avatar_session(
-        model="spectrum",
+    session = new_spectrum_session(
         transport=transport,
         sample_rate=24000,
         bitrate=32000,
@@ -49,7 +47,7 @@ def test_factory_passes_transport_and_keeps_encoder_bitrate_local():
 
 def test_unsupported_transport_is_rejected():
     with pytest.raises(ValueError, match="transport"):
-        SessionConfig(model="spectrum", transport="livekit")
+        SpectrumSessionConfig(transport="livekit")
 
 
 @pytest.mark.parametrize("scheme", ["ws", "wss", "http", "https"])

@@ -7,7 +7,8 @@ import logging
 import time
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Any, Optional
+from typing import Any, Generic, Optional, TYPE_CHECKING, TypeVar
+import warnings
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 import aiohttp
@@ -28,7 +29,9 @@ from .session_config import (
     AudioFormat,
     LiveKitTransportConfig,
     OggOpusEncoderConfig,
-    SessionConfig,
+    PrismSessionConfig,
+    SpectrumSessionConfig,
+    _SessionConfig,
     TRTCEgressConfig,
     TRTCTransportConfig,
     WebSocketTransportConfig,
@@ -105,7 +108,7 @@ _HEADERS_KWARG = _detect_headers_kwarg()
 
 
 async def resolve_session_endpoints(
-    config: SessionConfig, *, sdk_version: Optional[str] = None
+    config: _SessionConfig, *, sdk_version: Optional[str] = None
 ) -> Optional[bool]:
     """
     Resolve an ``auto`` region via the global bootstrap API and compose the
@@ -153,7 +156,7 @@ async def resolve_session_endpoints(
 
 
 async def fetch_session_token(
-    config: SessionConfig, *, timeout: float = SESSION_TOKEN_TIMEOUT_S
+    config: _SessionConfig, *, timeout: float = SESSION_TOKEN_TIMEOUT_S
 ) -> str:
     """
     Exchange configuration credentials for a session token from the console API.
@@ -211,10 +214,10 @@ async def fetch_session_token(
             status_code=response.status,
             server_address=server_address,
         )
-        response_data = AvatarSession._try_parse_json(response_text)
+        response_data = _Session._try_parse_json(response_text)
 
         if response.status != 200:
-            raise AvatarSession._build_session_token_error(
+            raise _Session._build_session_token_error(
                 response.status,
                 payload=response_data,
                 raw_body=response_text,
@@ -229,10 +232,10 @@ async def fetch_session_token(
 
         errors = response_data.get("errors", [])
         if errors:
-            error_status = AvatarSession._coerce_int(
-                AvatarSession._extract_error_details(response_data).get("status")
+            error_status = _Session._coerce_int(
+                _Session._extract_error_details(response_data).get("status")
             )
-            raise AvatarSession._build_session_token_error(
+            raise _Session._build_session_token_error(
                 error_status if error_status is not None else response.status,
                 payload=response_data,
                 raw_body=response_text,
@@ -258,13 +261,17 @@ class _RequestTelemetry:
     animation_frame_count: int = 0
 
 
-class AvatarSession:
+_ConfigT = TypeVar("_ConfigT", PrismSessionConfig, SpectrumSessionConfig)
+_SessionT = TypeVar("_SessionT", bound="_Session")
+
+
+class _Session(Generic[_ConfigT]):
     """
     Manages one avatar session over a WebSocket connection.
 
     Typical usage is:
 
-    1. Create a session with ``new_avatar_session()``.
+    1. Create a session with ``new_prism_session()``.
     2. Call ``init()`` to exchange the API key for a short-lived session token.
     3. Call ``start()`` to open the ingress WebSocket and perform the protocol
        handshake.
@@ -275,18 +282,18 @@ class AvatarSession:
     The session is also an async context manager; ``async with`` runs ``init()``
     and ``start()`` on entry and ``close()`` on exit::
 
-        async with new_avatar_session(...) as session:
+        async with new_prism_session(...) as session:
             await session.send_audio(pcm, end=True)
 
     ``AvatarSession`` instances are stateful and should not be reused after close.
     """
 
-    def __init__(self, config: SessionConfig):
+    def __init__(self, config: _ConfigT):
         """
         Initialize a new AvatarSession with the provided configuration.
 
         Args:
-            config: SessionConfig instance with session parameters.
+            config: _SessionConfig instance with session parameters.
         """
         self._config = config
         self._model = config.model
@@ -307,11 +314,11 @@ class AvatarSession:
         self._session_telemetry_finished = False
 
     @property
-    def config(self) -> SessionConfig:
+    def config(self) -> _ConfigT:
         """Return the session configuration used by this instance."""
         return self._config
 
-    async def __aenter__(self) -> "AvatarSession":
+    async def __aenter__(self: _SessionT) -> _SessionT:
         """Enter the async context: ``init()`` then ``start()`` the session."""
         await self.init()
         await self.start()
@@ -323,7 +330,7 @@ class AvatarSession:
 
     async def init(self) -> None:
         """Resolve endpoints, obtain a session token, and cache metadata for the configured avatar."""
-        self._validate_model()
+        self._config._validate_output()
         started_at = time.perf_counter()
         region_cache_hit = await self._ensure_region_resolved()
         set_resource_context(
@@ -337,7 +344,7 @@ class AvatarSession:
         token_cache_hit: Optional[bool] = None
         try:
             token, token_cache_hit = await self._get_session_token()
-            if self._model == "spectrum" and self._config.avatar_id:
+            if isinstance(self, SpectrumSession) and self._config.avatar_id:
                 await self._load_avatar_detail(token)
             self._session_token = token
         except BaseException as error:
@@ -357,35 +364,6 @@ class AvatarSession:
                 token_cache_hit=token_cache_hit,
                 error=None,
             )
-
-    async def get_avatar_detail(self) -> AvatarDetail:
-        """Return the expression metadata cached during ``init()``.
-
-        The lookup uses the resolved ingress endpoint and session credentials
-        in HTTP headers, regardless of the WebSocket ``use_query_auth`` option.
-        Successful metadata is cached on this session; concurrent callers share
-        the lookup. This does not open the WebSocket or download avatar assets.
-        If the lookup fails during initialization, retry init().
-        """
-        self._require_spectrum("get_avatar_detail")
-        if not self._session_token:
-            raise ValueError("Session not initialized")
-        return await self._load_avatar_detail(self._session_token)
-
-    async def _load_avatar_detail(self, token: str) -> AvatarDetail:
-        if not self._config.ingress_endpoint_url:
-            raise ValueError("Missing ingress endpoint URL")
-        if not self._config.avatar_id:
-            raise ValueError("Missing avatar ID")
-        if not self._config.app_id:
-            raise ValueError("Missing app ID")
-
-        async with self._avatar_detail_lock:
-            if self._avatar_detail is None:
-                self._avatar_detail = await fetch_avatar_detail(
-                    self._config, token
-                )
-            return self._avatar_detail
 
     def _finish_init_telemetry(
         self,
@@ -443,7 +421,7 @@ class AvatarSession:
 
     async def start(self) -> str:
         """Open the ingress WebSocket and complete the session handshake."""
-        self._validate_model()
+        self._config._validate_output()
         span = start_span(
             "avatar.session.start",
             self._telemetry_trace_attributes(),
@@ -569,139 +547,10 @@ class AvatarSession:
 
         return server_connection_id
 
-    async def _send_prism_configure_session(self) -> None:
-        if self._connection is None:
-            raise ValueError("WebSocket connection is not established")
-
-        # Validate that only one egress mode is configured
-        if (
-            self._config.livekit_egress is not None
-            and self._config.agora_egress is not None
-        ):
-            raise ValueError(
-                "Cannot configure both livekit_egress and agora_egress at the same time"
-            )
-
-        msg = prism_pb.Message()
-        msg.type = prism_pb.MESSAGE_CLIENT_CONFIGURE_SESSION
-        msg.client_configure_session.sample_rate = int(self._config.sample_rate)
-        msg.client_configure_session.bitrate = int(self._config.bitrate)
-        msg.client_configure_session.audio_format = self._proto_audio_format(
-            self._config.audio_format
-        )
-        msg.client_configure_session.transport_compression = (
-            prism_pb.TRANSPORT_COMPRESSION_NONE
-        )
-        if self._config.extra_params:
-            msg.client_configure_session.extra_params.update(self._config.extra_params)
-
-        # Add LiveKit egress configuration if provided
-        if self._config.livekit_egress is not None:
-            msg.client_configure_session.egress_type = prism_pb.EGRESS_TYPE_LIVEKIT
-            msg.client_configure_session.livekit_egress.url = (
-                self._config.livekit_egress.url
-            )
-            msg.client_configure_session.livekit_egress.api_key = (
-                self._config.livekit_egress.api_key
-            )
-            msg.client_configure_session.livekit_egress.api_secret = (
-                self._config.livekit_egress.api_secret
-            )
-            msg.client_configure_session.livekit_egress.api_token = (
-                self._config.livekit_egress.api_token
-            )
-            msg.client_configure_session.livekit_egress.room_name = (
-                self._config.livekit_egress.room_name
-            )
-            msg.client_configure_session.livekit_egress.publisher_id = (
-                self._config.livekit_egress.publisher_id
-            )
-            if self._config.livekit_egress.extra_attributes:
-                msg.client_configure_session.livekit_egress.extra_attributes.update(
-                    self._config.livekit_egress.extra_attributes
-                )
-            msg.client_configure_session.livekit_egress.idle_timeout = int(
-                self._config.livekit_egress.idle_timeout
-            )
-
-        # Add Agora egress configuration if provided
-        if self._config.agora_egress is not None:
-            msg.client_configure_session.egress_type = prism_pb.EGRESS_TYPE_AGORA
-            msg.client_configure_session.agora_egress.channel_name = (
-                self._config.agora_egress.channel_name
-            )
-            msg.client_configure_session.agora_egress.token = (
-                self._config.agora_egress.token
-            )
-            msg.client_configure_session.agora_egress.uid = (
-                self._config.agora_egress.uid
-            )
-            msg.client_configure_session.agora_egress.publisher_id = (
-                self._config.agora_egress.publisher_id
-            )
-
-        if self._config.trtc_egress is not None:
-            msg.client_configure_session.egress_type = prism_pb.EGRESS_TYPE_TRTC
-            _set_trtc_params(
-                msg.client_configure_session.trtc_egress, self._config.trtc_egress
-            )
-
-        try:
-            await self._connection.send(msg.SerializeToString())
-        except Exception as e:
-            raise self._build_transport_error(
-                e,
-                phase="websocket_handshake",
-                action="send session configuration",
-            ) from e
-
     async def _send_client_configure_session(
         self, trace_context: Optional[dict[str, str]] = None
     ) -> None:
-        if self._model == "prism":
-            await self._send_prism_configure_session()
-            return
-        if self._connection is None:
-            raise ValueError("WebSocket connection is not established")
-
-        msg = self._wire.Message()
-        msg.type = self._wire.MESSAGE_CLIENT_CONFIGURE_SESSION
-        config = msg.client_configure_session
-        config.audio_sample_rate = int(self._config.sample_rate)
-        config.audio_format = self._proto_audio_format(self._config.audio_format)
-        config.extra_params.update(self._config.extra_params)
-        if trace_context:
-            config.trace_context.traceparent = trace_context.get("traceparent", "")
-            config.trace_context.tracestate = trace_context.get("tracestate", "")
-
-        transport = self._config.transport
-        if isinstance(transport, WebSocketTransportConfig):
-            config.transport.websocket.SetInParent()
-        elif isinstance(transport, LiveKitTransportConfig):
-            livekit = config.transport.livekit
-            livekit.url = transport.url
-            livekit.token = transport.token
-            livekit.idle_timeout = transport.idle_timeout
-            livekit.agent_identity = transport.agent_identity
-            livekit.extra_attributes.update(transport.extra_attributes)
-        elif isinstance(transport, AgoraTransportConfig):
-            agora = config.transport.agora
-            agora.channel_name = transport.channel_name
-            agora.token = transport.token
-            agora.uid = transport.uid
-        elif isinstance(transport, TRTCTransportConfig):
-            _set_trtc_params(config.transport.trtc, transport)
-        elif transport is not None:
-            raise ValueError("Unsupported transport configuration")
-
-        try:
-            await self._connection.send(msg.SerializeToString())
-        except Exception as e:
-            raise self._build_transport_error(
-                e,
-                phase="websocket_handshake",
-                action="send session configuration",
-            ) from e
+        raise NotImplementedError
 
     async def _await_server_confirm_session(self) -> str:
         if self._connection is None:
@@ -783,13 +632,18 @@ class AvatarSession:
         )
 
     def _egress_type(self) -> str:
-        if self._config.livekit_egress is not None or isinstance(self._config.transport, LiveKitTransportConfig):
+        cfg = self._config
+        if isinstance(cfg, PrismSessionConfig):
+            if cfg.livekit_egress is not None:
+                return "livekit"
+            if cfg.agora_egress is not None:
+                return "agora"
+            return "trtc" if cfg.trtc_egress is not None else "websocket"
+        if isinstance(cfg.transport, LiveKitTransportConfig):
             return "livekit"
-        if self._config.agora_egress is not None or isinstance(self._config.transport, AgoraTransportConfig):
+        if isinstance(cfg.transport, AgoraTransportConfig):
             return "agora"
-        if self._config.trtc_egress is not None or isinstance(
-            self._config.transport, TRTCTransportConfig
-        ):
+        if isinstance(cfg.transport, TRTCTransportConfig):
             return "trtc"
         return "websocket"
 
@@ -877,120 +731,18 @@ class AvatarSession:
         if is_last:
             self._finish_request_telemetry(req_id, end_reason="animation_end")
 
-    def _validate_model(self) -> None:
-        if self._model != self._config.model:
-            raise ValueError("Cannot change the model of an existing session")
-        self._config.validate_model()
-
-    def _require_spectrum(self, operation: str) -> None:
-        if self._model != "spectrum":
-            raise ValueError(f"{operation} requires model='spectrum'")
-
     def _turn_order_error(self, call: str, expected: str) -> ValueError:
         return ValueError(
             f"{call}(): state={self._turn_phase.name.lower()}, "
             f"req_id={self._turn_req_id or '<none>'}; {expected}"
         )
 
-    async def user_speak_start(self) -> str:
-        """Start a user turn, interrupting any previous reply. Return the new turn ID."""
-        self._require_spectrum("user_speak_start")
-        async with self._turn_lock:
-            req_id = generate_log_id()
-            if self._turn_phase is _TurnPhase.LISTENING:
-                logger.warning(
-                    "user_speak_start(): restarting listening, replacing req_id=%s; "
-                    "check whether ASR reported speech start twice",
-                    self._turn_req_id,
-                )
-            msg = self._wire.Message(type=self._wire.MESSAGE_CLIENT_USER_SPEAK_START)
-            msg.client_user_speak_start.req_id = req_id
-            await self._send_turn_event(msg, req_id, "send user speak start")
-            self._finish_request_telemetry(self._turn_req_id, end_reason="superseded")
-            self._turn_req_id = req_id
-            self._turn_phase = _TurnPhase.LISTENING
-            self._audio_encoder = None
-            return req_id
-
-    async def user_speak_end(self) -> str:
-        """End the user's speech. The expression and reply audio will reuse this turn ID."""
-        self._require_spectrum("user_speak_end")
-        async with self._turn_lock:
-            req_id = self._turn_req_id
-            if self._turn_phase is not _TurnPhase.LISTENING or req_id is None:
-                expected = "call user_speak_start() before ending speech"
-                if self._turn_phase is _TurnPhase.AWAITING_EXPRESSION:
-                    expected = "speech already ended; call set_expression() or send_audio()"
-                raise self._turn_order_error("user_speak_end", expected)
-            msg = self._wire.Message(type=self._wire.MESSAGE_CLIENT_USER_SPEAK_END)
-            msg.client_user_speak_end.req_id = req_id
-            await self._send_turn_event(msg, req_id, "send user speak end")
-            self._turn_phase = _TurnPhase.AWAITING_EXPRESSION
-            return req_id
-
-    async def _send_turn_event(
-        self, msg: spectrum_pb2.Message, req_id: str, action: str
-    ) -> None:
-        if self._connection is None:
-            raise ValueError("WebSocket connection is not established")
-        try:
-            await self._connection.send(msg.SerializeToString())
-        except Exception as e:
-            raise self._build_transport_error(
-                e, phase="websocket_send", action=action, req_id=req_id
-            ) from e
-
-    async def set_expression(self, *labels: str) -> str:
-        """Open a reply with an explicit expression and return its request ID.
-
-        Pass one or more labels from the avatar's available emotions, for example
-        ``await session.set_expression("happy")``. The first label drives the
-        reply and RTC clients receive all selected labels at strength 1.0.
-        Unsupported labels raise ValueError before the reply starts.
-        """
-        self._require_spectrum("set_expression")
-        async with self._turn_lock:
-            if self._turn_phase is _TurnPhase.LISTENING:
-                raise self._turn_order_error("set_expression", "call user_speak_end() first")
-            if self._turn_phase is _TurnPhase.REPLYING:
-                raise self._turn_order_error("set_expression", "continue the reply with send_audio()")
-            if not labels or any(
-                not isinstance(label, str) or not label for label in labels
-            ):
-                raise ValueError("provide one or more nonempty expression labels")
-            if len(set(labels)) != len(labels):
-                raise ValueError("expression labels must be unique")
-            if self._connection is None:
-                raise ValueError("WebSocket connection is not established")
-            detail = await self.get_avatar_detail()
-            for label in labels:
-                if label not in detail.available_emotions:
-                    raise ValueError(
-                        f"set_expression(): unsupported emotion {label!r} for avatar "
-                        f"{self._config.avatar_id!r}; available emotions: {detail.available_emotions!r}"
-                    )
-            return await self._start_reply(*labels)
-
-    async def _start_reply(self, *labels: str) -> str:
-        req_id = self._turn_req_id
-        if self._turn_phase is not _TurnPhase.AWAITING_EXPRESSION or req_id is None:
-            req_id = generate_log_id()
-        msg = self._wire.Message()
-        msg.type = self._wire.MESSAGE_CLIENT_SET_EXPRESSION
-        msg.client_set_expression.req_id = req_id
-        for label in labels:
-            msg.client_set_expression.expressions.add(label=label, strength=1.0)
-        await self._send_turn_event(msg, req_id, "send expression")
-        self._turn_req_id = req_id
-        self._turn_phase = _TurnPhase.REPLYING
-        return req_id
-
     async def send_audio(self, audio: bytes, end: bool = False) -> str:
         """
         Send one audio chunk of the current turn's spoken reply.
 
         The first chunk opens a reply with the avatar's default emotion at
-        strength 1.0 unless you already called ``set_expression()``. Every
+        strength 1.0 unless you already called ``begin_reply()``. Every
         chunk in the reply shares one request ID. Passing ``end=True`` finishes
         its input. The next reply can select a new expression.
 
@@ -1015,7 +767,7 @@ class AvatarSession:
             if self._turn_phase is _TurnPhase.LISTENING:
                 raise self._turn_order_error("send_audio", "call user_speak_end() first")
             if self._turn_phase is not _TurnPhase.REPLYING or req_id is None:
-                if self._model == "spectrum":
+                if isinstance(self, SpectrumSession):
                     detail = await self.get_avatar_detail()
                     req_id = await self._start_reply(detail.default_emotion)
                 else:
@@ -1326,7 +1078,8 @@ class AvatarSession:
             self._notify_error(request_error)
 
     def _safe_server_detail(self, detail: str) -> Optional[str]:
-        params = self._config.trtc_egress or self._config.transport
+        cfg = self._config
+        params = cfg.trtc_egress if isinstance(cfg, PrismSessionConfig) else cfg.transport
         if isinstance(params, (TRTCEgressConfig, TRTCTransportConfig)):
             # A provider rejection can echo one of the supplied credentials.
             for secret in (params.user_sig, params.private_map_key, params.business_info):
@@ -1735,3 +1488,283 @@ class AvatarSession:
             self._config.on_error(error)
         except Exception:
             pass
+
+
+class PrismSession(_Session[PrismSessionConfig]):
+    """Prism V2 animation session."""
+
+    def __init__(self, config: PrismSessionConfig):
+        if not isinstance(config, PrismSessionConfig):
+            raise TypeError("PrismSession requires PrismSessionConfig")
+        super().__init__(config)
+
+    async def _send_client_configure_session(
+        self, trace_context: Optional[dict[str, str]] = None
+    ) -> None:
+        if self._connection is None:
+            raise ValueError("WebSocket connection is not established")
+
+        # Validate that only one egress mode is configured
+        if (
+            self._config.livekit_egress is not None
+            and self._config.agora_egress is not None
+        ):
+            raise ValueError(
+                "Cannot configure both livekit_egress and agora_egress at the same time"
+            )
+
+        msg = prism_pb.Message()
+        msg.type = prism_pb.MESSAGE_CLIENT_CONFIGURE_SESSION
+        msg.client_configure_session.sample_rate = int(self._config.sample_rate)
+        msg.client_configure_session.bitrate = int(self._config.bitrate)
+        msg.client_configure_session.audio_format = self._proto_audio_format(
+            self._config.audio_format
+        )
+        msg.client_configure_session.transport_compression = (
+            prism_pb.TRANSPORT_COMPRESSION_NONE
+        )
+        if self._config.extra_params:
+            msg.client_configure_session.extra_params.update(self._config.extra_params)
+
+        # Add LiveKit egress configuration if provided
+        if self._config.livekit_egress is not None:
+            msg.client_configure_session.egress_type = prism_pb.EGRESS_TYPE_LIVEKIT
+            msg.client_configure_session.livekit_egress.url = (
+                self._config.livekit_egress.url
+            )
+            msg.client_configure_session.livekit_egress.api_key = (
+                self._config.livekit_egress.api_key
+            )
+            msg.client_configure_session.livekit_egress.api_secret = (
+                self._config.livekit_egress.api_secret
+            )
+            msg.client_configure_session.livekit_egress.api_token = (
+                self._config.livekit_egress.api_token
+            )
+            msg.client_configure_session.livekit_egress.room_name = (
+                self._config.livekit_egress.room_name
+            )
+            msg.client_configure_session.livekit_egress.publisher_id = (
+                self._config.livekit_egress.publisher_id
+            )
+            if self._config.livekit_egress.extra_attributes:
+                msg.client_configure_session.livekit_egress.extra_attributes.update(
+                    self._config.livekit_egress.extra_attributes
+                )
+            msg.client_configure_session.livekit_egress.idle_timeout = int(
+                self._config.livekit_egress.idle_timeout
+            )
+
+        # Add Agora egress configuration if provided
+        if self._config.agora_egress is not None:
+            msg.client_configure_session.egress_type = prism_pb.EGRESS_TYPE_AGORA
+            msg.client_configure_session.agora_egress.channel_name = (
+                self._config.agora_egress.channel_name
+            )
+            msg.client_configure_session.agora_egress.token = (
+                self._config.agora_egress.token
+            )
+            msg.client_configure_session.agora_egress.uid = (
+                self._config.agora_egress.uid
+            )
+            msg.client_configure_session.agora_egress.publisher_id = (
+                self._config.agora_egress.publisher_id
+            )
+
+        if self._config.trtc_egress is not None:
+            msg.client_configure_session.egress_type = prism_pb.EGRESS_TYPE_TRTC
+            _set_trtc_params(
+                msg.client_configure_session.trtc_egress, self._config.trtc_egress
+            )
+
+        try:
+            await self._connection.send(msg.SerializeToString())
+        except Exception as e:
+            raise self._build_transport_error(
+                e,
+                phase="websocket_handshake",
+                action="send session configuration",
+            ) from e
+
+
+class SpectrumSession(_Session[SpectrumSessionConfig]):
+    """Spectrum V3 motion session with speech and expression controls."""
+
+    def __init__(self, config: SpectrumSessionConfig):
+        if not isinstance(config, SpectrumSessionConfig):
+            raise TypeError("SpectrumSession requires SpectrumSessionConfig")
+        super().__init__(config)
+
+    async def _send_client_configure_session(
+        self, trace_context: Optional[dict[str, str]] = None
+    ) -> None:
+        if self._connection is None:
+            raise ValueError("WebSocket connection is not established")
+
+        msg = self._wire.Message()
+        msg.type = self._wire.MESSAGE_CLIENT_CONFIGURE_SESSION
+        config = msg.client_configure_session
+        config.audio_sample_rate = int(self._config.sample_rate)
+        config.audio_format = self._proto_audio_format(self._config.audio_format)
+        config.extra_params.update(self._config.extra_params)
+        if trace_context:
+            config.trace_context.traceparent = trace_context.get("traceparent", "")
+            config.trace_context.tracestate = trace_context.get("tracestate", "")
+
+        transport = self._config.transport
+        if isinstance(transport, WebSocketTransportConfig):
+            config.transport.websocket.SetInParent()
+        elif isinstance(transport, LiveKitTransportConfig):
+            livekit = config.transport.livekit
+            livekit.url = transport.url
+            livekit.token = transport.token
+            livekit.idle_timeout = transport.idle_timeout
+            livekit.agent_identity = transport.agent_identity
+            livekit.extra_attributes.update(transport.extra_attributes)
+        elif isinstance(transport, AgoraTransportConfig):
+            agora = config.transport.agora
+            agora.channel_name = transport.channel_name
+            agora.token = transport.token
+            agora.uid = transport.uid
+        elif isinstance(transport, TRTCTransportConfig):
+            _set_trtc_params(config.transport.trtc, transport)
+        elif transport is not None:
+            raise ValueError("Unsupported transport configuration")
+
+        try:
+            await self._connection.send(msg.SerializeToString())
+        except Exception as e:
+            raise self._build_transport_error(
+                e,
+                phase="websocket_handshake",
+                action="send session configuration",
+            ) from e
+
+    async def _load_avatar_detail(self, token: str) -> AvatarDetail:
+        if not self._config.ingress_endpoint_url:
+            raise ValueError("Missing ingress endpoint URL")
+        if not self._config.avatar_id:
+            raise ValueError("Missing avatar ID")
+        if not self._config.app_id:
+            raise ValueError("Missing app ID")
+
+        async with self._avatar_detail_lock:
+            if self._avatar_detail is None:
+                self._avatar_detail = await fetch_avatar_detail(
+                    self._config, token
+                )
+            return self._avatar_detail
+
+    async def _send_turn_event(
+        self, msg: spectrum_pb2.Message, req_id: str, action: str
+    ) -> None:
+        if self._connection is None:
+            raise ValueError("WebSocket connection is not established")
+        try:
+            await self._connection.send(msg.SerializeToString())
+        except Exception as e:
+            raise self._build_transport_error(
+                e, phase="websocket_send", action=action, req_id=req_id
+            ) from e
+
+    async def _start_reply(self, *labels: str) -> str:
+        req_id = self._turn_req_id
+        if self._turn_phase is not _TurnPhase.AWAITING_EXPRESSION or req_id is None:
+            req_id = generate_log_id()
+        msg = self._wire.Message()
+        msg.type = self._wire.MESSAGE_CLIENT_SET_EXPRESSION
+        msg.client_set_expression.req_id = req_id
+        for label in labels:
+            msg.client_set_expression.expressions.add(label=label, strength=1.0)
+        await self._send_turn_event(msg, req_id, "send expression")
+        self._turn_req_id = req_id
+        self._turn_phase = _TurnPhase.REPLYING
+        return req_id
+
+    async def get_avatar_detail(self) -> AvatarDetail:
+        """Return the expression metadata cached during ``init()``.
+
+        The lookup uses the resolved ingress endpoint and session credentials
+        in HTTP headers, regardless of the WebSocket ``use_query_auth`` option.
+        Successful metadata is cached on this session; concurrent callers share
+        the lookup. This does not open the WebSocket or download avatar assets.
+        If the lookup fails during initialization, retry init().
+        """
+        if not self._session_token:
+            raise ValueError("Session not initialized")
+        return await self._load_avatar_detail(self._session_token)
+
+    async def user_speak_start(self) -> str:
+        """Start a user turn, interrupting any previous reply. Return the new turn ID."""
+        async with self._turn_lock:
+            req_id = generate_log_id()
+            if self._turn_phase is _TurnPhase.LISTENING:
+                logger.warning(
+                    "user_speak_start(): restarting listening, replacing req_id=%s; "
+                    "check whether ASR reported speech start twice",
+                    self._turn_req_id,
+                )
+            msg = self._wire.Message(type=self._wire.MESSAGE_CLIENT_USER_SPEAK_START)
+            msg.client_user_speak_start.req_id = req_id
+            await self._send_turn_event(msg, req_id, "send user speak start")
+            self._finish_request_telemetry(self._turn_req_id, end_reason="superseded")
+            self._turn_req_id = req_id
+            self._turn_phase = _TurnPhase.LISTENING
+            self._audio_encoder = None
+            return req_id
+
+    async def user_speak_end(self) -> str:
+        """End the user's speech. The expression and reply audio will reuse this turn ID."""
+        async with self._turn_lock:
+            req_id = self._turn_req_id
+            if self._turn_phase is not _TurnPhase.LISTENING or req_id is None:
+                expected = "call user_speak_start() before ending speech"
+                if self._turn_phase is _TurnPhase.AWAITING_EXPRESSION:
+                    expected = "speech already ended; call begin_reply() or send_audio()"
+                raise self._turn_order_error("user_speak_end", expected)
+            msg = self._wire.Message(type=self._wire.MESSAGE_CLIENT_USER_SPEAK_END)
+            msg.client_user_speak_end.req_id = req_id
+            await self._send_turn_event(msg, req_id, "send user speak end")
+            self._turn_phase = _TurnPhase.AWAITING_EXPRESSION
+            return req_id
+
+    async def begin_reply(self, *labels: str) -> str:
+        """Open a reply with an explicit expression and return its request ID.
+
+        Pass one or more labels from the avatar's available emotions, for example
+        ``await session.begin_reply("happy")``. The first label drives the
+        reply and RTC clients receive all selected labels at strength 1.0.
+        Unsupported labels raise ValueError before the reply starts.
+        """
+        async with self._turn_lock:
+            if self._turn_phase is _TurnPhase.LISTENING:
+                raise self._turn_order_error("begin_reply", "call user_speak_end() first")
+            if self._turn_phase is _TurnPhase.REPLYING:
+                raise self._turn_order_error("begin_reply", "continue the reply with send_audio()")
+            if not labels or any(
+                not isinstance(label, str) or not label for label in labels
+            ):
+                raise ValueError("provide one or more nonempty expression labels")
+            if len(set(labels)) != len(labels):
+                raise ValueError("expression labels must be unique")
+            if self._connection is None:
+                raise ValueError("WebSocket connection is not established")
+            detail = await self.get_avatar_detail()
+            for label in labels:
+                if label not in detail.available_emotions:
+                    raise ValueError(
+                        f"begin_reply(): unsupported emotion {label!r} for avatar "
+                        f"{self._config.avatar_id!r}; available emotions: {detail.available_emotions!r}"
+                    )
+            return await self._start_reply(*labels)
+
+
+if TYPE_CHECKING:
+    AvatarSession = PrismSession
+
+
+def __getattr__(name: str):
+    if name == "AvatarSession":
+        warnings.warn("AvatarSession is deprecated; use PrismSession. It will be removed in 2.0.0.", DeprecationWarning, stacklevel=2)
+        return PrismSession
+    raise AttributeError(name)

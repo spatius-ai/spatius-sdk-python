@@ -3,7 +3,7 @@ import unittest
 
 from aiohttp import WSMsgType, web
 
-from spatius import new_avatar_session
+from spatius import new_spectrum_session
 from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
 
@@ -113,8 +113,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
         await site.start()
         port = site._server.sockets[0].getsockname()[1]
         origin = f"http://127.0.0.1:{port}"
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             api_key="local-api-key",
             app_id="local-app",
             avatar_id="local-avatar",
@@ -139,7 +138,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
             self.assertIn("ASR", warnings.output[0])
             for call, action in (
                 ("send_audio", session.send_audio(b"too early")),
-                ("set_expression", session.set_expression("happy")),
+                ("begin_reply", session.begin_reply("happy")),
             ):
                 with self.assertRaises(ValueError) as rejected:
                     await action
@@ -152,10 +151,10 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(field, str(rejected.exception))
             self.assertEqual(len(detail_requests), 1)
             with self.assertRaises(ValueError) as unsupported:
-                await session.set_expression("happy", "Happy")
+                await session.begin_reply("happy", "Happy")
             for value in ("Happy", "local-avatar", "neutral", "happy", "sad"):
                 self.assertIn(value, str(unsupported.exception))
-            self.assertEqual(await session.set_expression("happy"), req_id)
+            self.assertEqual(await session.begin_reply("happy"), req_id)
             self.assertEqual(await session.send_audio(b"\x01\x00" * 160), req_id)
             self.assertEqual(await session.send_audio(b"\x02\x00" * 160), req_id)
             self.assertEqual(await session.send_audio(b"", end=True), req_id)

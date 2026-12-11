@@ -19,7 +19,7 @@ from spatius import (
     LiveKitEgressConfig,
     OggOpusEncoderConfig,
     SessionTokenError,
-    new_avatar_session,
+    new_prism_session,
 )
 from spatius.proto.generated import message_pb2
 
@@ -136,8 +136,8 @@ def _mk_server_error(code: int = 123, message: str = "bad") -> bytes:
 
 
 class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
-    def test_new_avatar_session_defaults_endpoints_from_region(self):
-        session = new_avatar_session(region="eu-central")
+    def test_new_prism_session_defaults_endpoints_from_region(self):
+        session = new_prism_session(region="eu-central")
 
         self.assertEqual(
             session.config.console_endpoint_url,
@@ -148,8 +148,8 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             "wss://api.eu-central.spatius.ai/v2/driveningress",
         )
 
-    def test_new_avatar_session_defaults_cn_endpoints_from_region(self):
-        session = new_avatar_session(region="cn-beijing")
+    def test_new_prism_session_defaults_cn_endpoints_from_region(self):
+        session = new_prism_session(region="cn-beijing")
 
         self.assertEqual(
             session.config.console_endpoint_url,
@@ -160,8 +160,8 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             "wss://api.cn-beijing.spatialwalk.top/v2/driveningress",
         )
 
-    def test_new_avatar_session_explicit_endpoints_override_region(self):
-        session = new_avatar_session(
+    def test_new_prism_session_explicit_endpoints_override_region(self):
+        session = new_prism_session(
             region="eu-central",
             console_endpoint_url="https://console.example.com/v1/console",
             ingress_endpoint_url="wss://api.example.com/v2/driveningress",
@@ -177,7 +177,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_init_raises_structured_session_token_error(self):
-        session = new_avatar_session(
+        session = new_prism_session(
             console_endpoint_url="https://console.example.com",
             api_key="api",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
@@ -207,7 +207,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Failed to create session token (HTTP 400)", err.message)
 
     async def test_init_wraps_transport_errors(self):
-        session = new_avatar_session(
+        session = new_prism_session(
             console_endpoint_url="https://console.example.com",
             api_key="api",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
@@ -240,7 +240,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -290,7 +290,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -321,7 +321,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="http://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -352,7 +352,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -387,7 +387,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             "server_post_process": "false",
             "future_option": "enabled",
         }
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -422,7 +422,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -495,7 +495,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -538,7 +538,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -580,7 +580,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         encoded_results: list[tuple[str, bytes]] = []
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -629,7 +629,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -668,7 +668,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -706,7 +706,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
     async def test_handle_server_response_animation_end_flag(self):
         got: list[tuple[bytes, bool]] = []
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -737,7 +737,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -762,7 +762,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(err.server_detail, "bad params")
 
     async def test_async_context_manager_runs_lifecycle(self):
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -801,7 +801,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -834,7 +834,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -868,7 +868,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -897,7 +897,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -916,9 +916,9 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(err.server_detail)
         self.assertIn("credits exhausted", cast(str, err.server_detail))
 
-    def test_new_avatar_session_defaults_expire_at(self):
+    def test_new_prism_session_defaults_expire_at(self):
         before = datetime.now(timezone.utc)
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -931,9 +931,9 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(expire_at, before + timedelta(minutes=59))
         self.assertLessEqual(expire_at, datetime.now(timezone.utc) + timedelta(hours=1))
 
-    def test_new_avatar_session_treats_naive_expire_at_as_utc(self):
+    def test_new_prism_session_treats_naive_expire_at_as_utc(self):
         naive = datetime(2030, 1, 1, 12, 0, 0)
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -947,7 +947,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
 
     async def test_runtime_server_error_callback_receives_avatar_sdk_error(self):
         got: list[Exception] = []
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -972,7 +972,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
 
     async def test_runtime_billing_error_code_is_mapped(self):
         got: list[Exception] = []
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -993,7 +993,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
 
     async def test_runtime_grpc_unauthenticated_egress_error_is_mapped(self):
         got: list[Exception] = []
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1030,7 +1030,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1052,7 +1052,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
 
     async def test_read_loop_reports_unexpected_connection_close(self):
         got: list[Exception] = []
-        session = new_avatar_session(
+        session = new_prism_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",

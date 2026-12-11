@@ -6,8 +6,8 @@ from aiohttp import web
 from spatius import (
     AgoraEgressConfig,
     LiveKitTransportConfig,
-    SessionConfig,
-    new_avatar_session,
+    new_prism_session,
+    new_spectrum_session,
     prewarm,
 )
 from spatius.proto.generated import message_pb2 as prism
@@ -74,9 +74,8 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             sessions = {}
             for version, wire in (("v2", prism), ("v3", spectrum)):
                 received = asyncio.Queue()
-                options = {"model": "spectrum"} if wire is spectrum else {}
-                session = new_avatar_session(
-                    **options,
+                factory = new_spectrum_session if wire is spectrum else new_prism_session
+                session = factory(
                     api_key="key",
                     app_id="app",
                     avatar_id=version,
@@ -103,26 +102,18 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(lookups, ["v3"])
 
     async def test_model_selection(self):
-        with self.assertRaisesRegex(ValueError, "Unknown avatar model"):
-            new_avatar_session(model="typo")
-        with self.assertRaisesRegex(ValueError, "spectrum"):
-            new_avatar_session(
+        with self.assertRaisesRegex(TypeError, "transport"):
+            new_prism_session(
                 transport=LiveKitTransportConfig(url="wss://rtc.invalid", token="token")
             )
-        with self.assertRaisesRegex(ValueError, "prism"):
-            new_avatar_session(model="spectrum", agora_egress=AgoraEgressConfig())
-        session = new_avatar_session()
-        self.assertEqual(session.config.model, "prism")
-        for call in (
-            session.user_speak_start(),
-            session.user_speak_end(),
-            session.set_expression("happy"),
-            session.get_avatar_detail(),
-        ):
-            with self.assertRaisesRegex(ValueError, "spectrum"):
-                await call
+        with self.assertRaisesRegex(TypeError, "agora_egress"):
+            new_spectrum_session(agora_egress=AgoraEgressConfig())
+        for name in ("user_speak_start", "user_speak_end", "begin_reply", "get_avatar_detail"):
+            self.assertFalse(hasattr(new_prism_session(), name))
+            self.assertTrue(hasattr(new_spectrum_session(), name))
         for model, version in (("prism", "v2"), ("spectrum", "v3")):
-            config = SessionConfig(model=model, region="us-west")
+            factory = new_prism_session if model == "prism" else new_spectrum_session
+            config = factory(region="us-west").config
             result = await prewarm(
                 model=model, app_id="app", region="us-west", warm_tls=False
             )

@@ -9,7 +9,7 @@ from spatius import (
     AudioFormat,
     OggOpusEncoderConfig,
     SessionTokenError,
-    new_avatar_session,
+    new_spectrum_session,
 )
 from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
@@ -137,8 +137,7 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
 
         audio_bytes = audio_path.read_bytes()
         collector = _MotionCollector()
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),
@@ -169,7 +168,7 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
 
         label = emotion or detail.default_emotion
         try:
-            req_id = await session.set_expression(label)
+            req_id = await session.begin_reply(label)
             sent_id = await self._send_audio_for_format(
                 session, audio_bytes, audio_format, chunk_size
             )

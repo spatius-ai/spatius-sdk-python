@@ -6,11 +6,12 @@ import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+from functools import wraps
 from typing import Callable, Optional, TYPE_CHECKING
 from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
-    from .avatar_session import AvatarSession
+    from .avatar_session import PrismSession, SpectrumSession
 
 
 DEFAULT_REGION = "us-west"
@@ -18,10 +19,10 @@ CN_REGION_PREFIX = "cn-"
 
 # Sentinel meaning "let the global bootstrap API schedule the ingress region".
 # This is the default when the user does not pin a region; it is not a usable
-# region by itself and is resolved in ``AvatarSession.init()``.
+# region by itself and is resolved in ``session.init()``.
 DEFAULT_REGION_REQUEST = "auto"
 
-# Default session-token lifetime applied by ``new_avatar_session()`` when the
+# Default session-token lifetime applied by ``new_prism_session()`` when the
 # caller does not pass ``expire_at``.
 DEFAULT_SESSION_TOKEN_TTL = timedelta(hours=1)
 
@@ -44,7 +45,7 @@ class OggOpusEncoderConfig:
     """
     Settings for the optional client-side PCM to Ogg Opus encoder.
 
-    Pass this to ``new_avatar_session(ogg_opus_encoder=...)`` together with
+    Pass this to ``new_prism_session(ogg_opus_encoder=...)`` together with
     ``audio_format=AudioFormat.OGG_OPUS`` when callers provide raw PCM input but the
     session should send Ogg Opus to the service.
 
@@ -286,11 +287,11 @@ def _ingress_endpoint_url_for_region(region: str, model: str) -> str:
 
 
 @dataclass
-class SessionConfig:
+class _SessionConfig:
     """
     Complete configuration for an ``AvatarSession``.
 
-    Most users should create this indirectly with ``new_avatar_session()``. Direct
+    Most users should create this indirectly with ``new_prism_session()``. Direct
     construction is still useful for advanced tests or dependency injection. If explicit
     endpoint URLs are omitted, ``region`` composes Spatius production endpoints.
 
@@ -312,12 +313,12 @@ class SessionConfig:
             and the SDK encodes it to continuous Ogg Opus before sending.
         on_encoded_audio: Optional callback invoked when internal Ogg Opus encoding
             finishes for a request. Receives ``(req_id, encoded_audio_bytes)``.
-        transport_frames: Callback for receiving serialized V3 Message envelopes (frame_data, is_last).
+        transport_frames: Callback for receiving serialized Message envelopes (frame_data, is_last).
         on_error: Callback for error handling.
         on_close: Callback invoked when session closes.
         region: Spatius region used to compose endpoint URLs when explicit URLs are not
             provided. Defaults to "auto", which resolves the recommended region via the
-            global bootstrap API during ``AvatarSession.init()``. Pass a concrete region
+            global bootstrap API during ``session.init()``. Pass a concrete region
             (e.g. "us-west") to skip resolution, or explicit endpoint URLs to override
             region composition entirely.
         console_endpoint_url: URL for the console API endpoint.
@@ -347,43 +348,20 @@ class SessionConfig:
     region: str = DEFAULT_REGION_REQUEST
     console_endpoint_url: str = ""
     ingress_endpoint_url: str = ""
-    livekit_egress: Optional[LiveKitEgressConfig] = None
-    agora_egress: Optional[AgoraEgressConfig] = None
-    extra_params: dict[str, str] = field(default_factory=dict)
-    model: str = "prism"
-    transport: Optional[TransportConfig] = None
-    trtc_egress: Optional[TRTCEgressConfig] = None
+
+    @property
+    def model(self) -> str:
+        raise NotImplementedError
+
+    def _validate_output(self) -> None:
+        raise NotImplementedError
 
     def __post_init__(self) -> None:
-        self.validate_model()
+        self._validate_output()
         self.audio_format = AudioFormat(self.audio_format)
-        if self.transport is not None and not isinstance(
-            self.transport,
-            (WebSocketTransportConfig, LiveKitTransportConfig, AgoraTransportConfig, TRTCTransportConfig),
-        ):
-            raise ValueError(
-                "transport must be a supported transport configuration or None"
-            )
         self.region = self.region.strip()
         if self._has_concrete_region():
             self.apply_resolved_region(self.region)
-
-    def validate_model(self) -> None:
-        if self.model not in ("prism", "spectrum"):
-            raise ValueError(f"Unknown avatar model {self.model!r}")
-        if self.model == "prism" and self.transport is not None:
-            raise ValueError("transport requires model='spectrum'")
-        if self.trtc_egress is not None:
-            if self.model != "prism":
-                raise ValueError("trtc_egress requires model='prism'")
-            if not isinstance(self.trtc_egress, TRTCEgressConfig):
-                raise ValueError("trtc_egress must be a TRTCEgressConfig")
-            if self.livekit_egress is not None or self.agora_egress is not None:
-                raise ValueError("trtc_egress cannot be combined with another egress")
-        if self.model == "spectrum" and (
-            self.livekit_egress is not None or self.agora_egress is not None
-        ):
-            raise ValueError("livekit_egress and agora_egress require model='prism'")
 
     def _has_concrete_region(self) -> bool:
         return bool(self.region) and self.region != DEFAULT_REGION_REQUEST
@@ -393,7 +371,7 @@ class SessionConfig:
         Set a concrete region and compose any missing endpoint URLs from it.
 
         Explicitly configured endpoint URLs are always preserved. Called by
-        ``AvatarSession.init()`` after ``auto`` region resolution, and at
+        ``session.init()`` after ``auto`` region resolution, and at
         construction time when a concrete region was given.
         """
         self.region = region.strip()
@@ -401,6 +379,46 @@ class SessionConfig:
             self.console_endpoint_url = _console_endpoint_url_for_region(self.region)
         if not self.ingress_endpoint_url:
             self.ingress_endpoint_url = _ingress_endpoint_url_for_region(self.region, self.model)
+
+
+@dataclass
+class PrismSessionConfig(_SessionConfig):
+    """Prism V2 configuration. Egress options publish animation to a room."""
+
+    livekit_egress: Optional[LiveKitEgressConfig] = None
+    agora_egress: Optional[AgoraEgressConfig] = None
+    extra_params: dict[str, str] = field(default_factory=dict)
+    trtc_egress: Optional[TRTCEgressConfig] = None
+
+    @property
+    def model(self) -> str:
+        return "prism"
+
+    def _validate_output(self) -> None:
+        if self.trtc_egress is not None:
+            if not isinstance(self.trtc_egress, TRTCEgressConfig):
+                raise ValueError("trtc_egress must be a TRTCEgressConfig")
+            if self.livekit_egress is not None or self.agora_egress is not None:
+                raise ValueError("trtc_egress cannot be combined with another egress")
+
+
+SessionConfig = PrismSessionConfig
+
+
+@dataclass
+class SpectrumSessionConfig(_SessionConfig):
+    """Spectrum V3 configuration. Omit transport to receive motion via WebSocket."""
+
+    transport: Optional[TransportConfig] = None
+    extra_params: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def model(self) -> str:
+        return "spectrum"
+
+    def _validate_output(self) -> None:
+        if self.transport is not None and not isinstance(self.transport, TransportConfig):
+            raise ValueError("transport must be a supported transport configuration or None")
 
 
 def _noop_transport_frames(data: bytes, last: bool) -> None:
@@ -415,7 +433,7 @@ def _noop_close() -> None:
     pass
 
 
-def new_avatar_session(
+def new_prism_session(
     *,
     avatar_id: str = "",
     api_key: str = "",
@@ -437,9 +455,7 @@ def new_avatar_session(
     agora_egress: Optional[AgoraEgressConfig] = None,
     trtc_egress: Optional[TRTCEgressConfig] = None,
     extra_params: Optional[dict[str, str]] = None,
-    model: str = "prism",
-    transport: Optional[TransportConfig] = None,
-) -> "AvatarSession":
+) -> "PrismSession":
     """
     Args:
         avatar_id: Avatar identifier to connect to.
@@ -459,7 +475,7 @@ def new_avatar_session(
         on_encoded_audio: Callback invoked with ``(req_id, encoded_audio_bytes)`` when
             internal encoding finishes for a request.
         transport_frames: Callback invoked with ``(frame_bytes, is_last)`` for each
-            serialized V3 Message envelope containing server_response_motion.
+            serialized V2 Message envelope containing server_response_animation.
         on_error: Callback invoked for structured SDK/runtime errors.
         on_close: Callback invoked after the session closes.
         region: Region used to compose default endpoint URLs. Defaults to "auto":
@@ -468,25 +484,22 @@ def new_avatar_session(
         console_endpoint_url: Optional explicit Console API URL. Overrides ``region``.
         ingress_endpoint_url: Optional explicit ingress WebSocket URL. Overrides
             ``region``.
-        model: "prism" (default, V2) or "spectrum" (V3).
         trtc_egress: Optional Prism TRTC output configuration.
-        transport: Optional Spectrum LiveKit, Agora, TRTC, or WebSocket output configuration. None
-            returns motion on the WebSocket.
         extra_params: Optional extension parameters sent during the WebSocket session
             handshake. Keys and values must be strings.
 
     Returns:
-        A configured, uninitialized ``AvatarSession``. Call ``init()`` then ``start()``
+        A configured, uninitialized ``PrismSession``. Call ``init()`` then ``start()``
         before sending audio.
     """
-    from .avatar_session import AvatarSession
+    from .avatar_session import PrismSession
 
     if expire_at is None:
         expire_at = datetime.now(timezone.utc) + DEFAULT_SESSION_TOKEN_TTL
     elif expire_at.tzinfo is None:
         expire_at = expire_at.replace(tzinfo=timezone.utc)
 
-    config = SessionConfig(
+    config = PrismSessionConfig(
         avatar_id=avatar_id,
         api_key=api_key,
         app_id=app_id,
@@ -503,11 +516,70 @@ def new_avatar_session(
         region=region,
         console_endpoint_url=console_endpoint_url,
         ingress_endpoint_url=ingress_endpoint_url,
-        model=model,
         livekit_egress=livekit_egress,
         agora_egress=agora_egress,
         trtc_egress=trtc_egress,
+        extra_params=dict(extra_params or {}),
+    )
+    return PrismSession(config)
+
+
+def new_spectrum_session(
+    *,
+    avatar_id: str = "",
+    api_key: str = "",
+    app_id: str = "",
+    use_query_auth: bool = False,
+    expire_at: Optional[datetime] = None,
+    sample_rate: int = 16000,
+    bitrate: int = 0,
+    audio_format: AudioFormat = AudioFormat.PCM_S16LE,
+    ogg_opus_encoder: Optional[OggOpusEncoderConfig] = None,
+    on_encoded_audio: Optional[Callable[[str, bytes], None]] = None,
+    transport_frames: Callable[[bytes, bool], None] = _noop_transport_frames,
+    on_error: Callable[[Exception], None] = _noop_error,
+    on_close: Callable[[], None] = _noop_close,
+    region: str = DEFAULT_REGION_REQUEST,
+    console_endpoint_url: str = "",
+    ingress_endpoint_url: str = "",
+    extra_params: Optional[dict[str, str]] = None,
+    transport: Optional[TransportConfig] = None,
+) -> "SpectrumSession":
+    """Create an uninitialized Spectrum V3 session. Omit transport for WebSocket motion."""
+    from .avatar_session import SpectrumSession
+
+    if expire_at is None:
+        expire_at = datetime.now(timezone.utc) + DEFAULT_SESSION_TOKEN_TTL
+    elif expire_at.tzinfo is None:
+        expire_at = expire_at.replace(tzinfo=timezone.utc)
+
+    config = SpectrumSessionConfig(
+        avatar_id=avatar_id,
+        api_key=api_key,
+        app_id=app_id,
+        use_query_auth=use_query_auth,
+        expire_at=expire_at,
+        sample_rate=sample_rate,
+        bitrate=bitrate,
+        audio_format=audio_format,
+        ogg_opus_encoder=ogg_opus_encoder,
+        on_encoded_audio=on_encoded_audio,
+        transport_frames=transport_frames,
+        on_error=on_error,
+        on_close=on_close,
+        region=region,
+        console_endpoint_url=console_endpoint_url,
+        ingress_endpoint_url=ingress_endpoint_url,
         transport=transport,
         extra_params=dict(extra_params or {}),
     )
-    return AvatarSession(config)
+    return SpectrumSession(config)
+
+
+if TYPE_CHECKING:
+    new_avatar_session = new_prism_session
+else:
+    @wraps(new_prism_session)
+    def new_avatar_session(**kwargs):
+        warnings.warn("new_avatar_session is deprecated; use new_prism_session. It will be removed in 2.0.0.", DeprecationWarning, stacklevel=2)
+        return new_prism_session(**kwargs)
