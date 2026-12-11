@@ -34,7 +34,6 @@ from .session_config import (
     _SessionConfig,
     TRTCEgressConfig,
     TRTCTransportConfig,
-    WebSocketTransportConfig,
 )
 from .token_cache import get_cached_session_token
 from .telemetry import (
@@ -276,7 +275,7 @@ class _Session(Generic[_ConfigT]):
     3. Call ``start()`` to open the ingress WebSocket and perform the protocol
        handshake.
     4. Call ``send_audio()`` one or more times.
-    5. Receive motion messages through the configured ``transport_frames`` callback.
+    5. Consume the output in the configured LiveKit, Agora, or TRTC room.
     6. Call ``close()`` when finished.
 
     The session is also an async context manager; ``async with`` runs ``init()``
@@ -643,9 +642,7 @@ class _Session(Generic[_ConfigT]):
             return "livekit"
         if isinstance(cfg.transport, AgoraTransportConfig):
             return "agora"
-        if isinstance(cfg.transport, TRTCTransportConfig):
-            return "trtc"
-        return "websocket"
+        return "trtc"
 
     def _telemetry_metric_attributes(
         self, *, success: Optional[bool] = None
@@ -826,6 +823,8 @@ class _Session(Generic[_ConfigT]):
             if end:
                 self._turn_phase = _TurnPhase.IDLE
                 self._audio_encoder = None
+                if self._model == "spectrum":
+                    self._finish_request_telemetry(req_id, end_reason="audio_end")
 
             return req_id
 
@@ -1022,23 +1021,8 @@ class _Session(Generic[_ConfigT]):
             )
             return
 
-        if self._model == "spectrum" and envelope.type == spectrum_pb2.MESSAGE_SERVER_RESPONSE_MOTION:
-            if envelope.WhichOneof("data") != "server_response_motion":
-                self._notify_error(
-                    AvatarSDKError(
-                        code=AvatarSDKErrorCode.protocolError,
-                        message="Motion response is missing its payload",
-                        phase="websocket_runtime",
-                    )
-                )
-                return
-            frame = envelope.server_response_motion
-        elif self._model == "prism" and envelope.type == prism_pb.MESSAGE_SERVER_RESPONSE_ANIMATION:
+        if isinstance(self._config, PrismSessionConfig) and envelope.type == prism_pb.MESSAGE_SERVER_RESPONSE_ANIMATION:
             frame = envelope.server_response_animation
-        else:
-            frame = None
-
-        if frame is not None:
             req_id, is_last = frame.req_id, bool(frame.end)
             self._record_animation_telemetry(req_id, is_last=is_last)
             if self._config.transport_frames:
@@ -1497,6 +1481,13 @@ class PrismSession(_Session[PrismSessionConfig]):
         if not isinstance(config, PrismSessionConfig):
             raise TypeError("PrismSession requires PrismSessionConfig")
         super().__init__(config)
+        if self._egress_type() == "websocket":
+            warnings.warn(
+                "WebSocket frame output is deprecated and will be removed in 2.0.0; "
+                "configure LiveKit, Agora, or TRTC egress instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
 
     async def _send_client_configure_session(
         self, trace_context: Optional[dict[str, str]] = None
@@ -1612,9 +1603,7 @@ class SpectrumSession(_Session[SpectrumSessionConfig]):
             config.trace_context.tracestate = trace_context.get("tracestate", "")
 
         transport = self._config.transport
-        if isinstance(transport, WebSocketTransportConfig):
-            config.transport.websocket.SetInParent()
-        elif isinstance(transport, LiveKitTransportConfig):
+        if isinstance(transport, LiveKitTransportConfig):
             livekit = config.transport.livekit
             livekit.url = transport.url
             livekit.token = transport.token
@@ -1628,8 +1617,8 @@ class SpectrumSession(_Session[SpectrumSessionConfig]):
             agora.uid = transport.uid
         elif isinstance(transport, TRTCTransportConfig):
             _set_trtc_params(config.transport.trtc, transport)
-        elif transport is not None:
-            raise ValueError("Unsupported transport configuration")
+        else:
+            raise ValueError("Spectrum transport must be LiveKit, Agora, or TRTC")
 
         try:
             await self._connection.send(msg.SerializeToString())

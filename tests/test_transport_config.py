@@ -1,33 +1,52 @@
 from datetime import datetime, timezone
+import warnings
 
 import pytest
 
+import spatius
 from spatius import (
+    AgoraEgressConfig,
     AgoraTransportConfig,
     LiveKitTransportConfig,
     SpectrumSessionConfig,
-    WebSocketTransportConfig,
+    new_prism_session,
     new_spectrum_session,
 )
 
 
-def test_websocket_is_the_default_and_region_endpoints_use_v3():
-    default = SpectrumSessionConfig(region="us-west")
-    explicit = SpectrumSessionConfig(region="cn-east", transport=WebSocketTransportConfig())
-    assert default.transport is None
-    assert (
-        default.ingress_endpoint_url == "wss://api.us-west.spatius.ai/v3/driveningress"
-    )
-    assert (
-        explicit.ingress_endpoint_url
-        == "wss://api.cn-east.spatialwalk.top/v3/driveningress"
-    )
-    assert isinstance(explicit.transport, WebSocketTransportConfig)
+def test_only_prism_legacy_output_warns():
+    with pytest.warns(
+        DeprecationWarning,
+        match=r"WebSocket frame output.*2\.0\.0.*LiveKit, Agora, or TRTC",
+    ):
+        new_prism_session()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        new_prism_session(agora_egress=AgoraEgressConfig(channel_name="room"))
+        new_spectrum_session(
+            transport=LiveKitTransportConfig(url="wss://rtc.example.com", token="token")
+        )
+
+
+@pytest.mark.parametrize("factory", [SpectrumSessionConfig, new_spectrum_session])
+def test_spectrum_requires_keyword_rtc_transport_and_has_no_frame_callback(factory):
+    transport = LiveKitTransportConfig(url="wss://rtc.example.com", token="token")
+    with pytest.raises(TypeError, match="transport"):
+        factory()
+    with pytest.raises(TypeError):
+        factory(transport)
+    with pytest.raises((ValueError, TypeError), match="transport"):
+        factory(transport=None)
+    with pytest.raises(TypeError, match="transport_frames"):
+        factory(transport=transport, transport_frames=lambda *_: None)
+    assert not hasattr(spatius, "WebSocketTransportConfig")
 
 
 def test_explicit_ingress_url_is_preserved():
     config = SpectrumSessionConfig(
-        region="us-west", ingress_endpoint_url="ws://localhost/session"
+        region="us-west",
+        ingress_endpoint_url="ws://localhost/session",
+        transport=LiveKitTransportConfig(url="wss://rtc.example.com", token="token"),
     )
     assert config.ingress_endpoint_url == "ws://localhost/session"
 

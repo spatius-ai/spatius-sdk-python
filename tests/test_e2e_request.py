@@ -1,5 +1,4 @@
 import asyncio
-import math
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -9,9 +8,9 @@ from spatius import (
     AudioFormat,
     OggOpusEncoderConfig,
     SessionTokenError,
-    new_spectrum_session,
+    new_prism_session,
 )
-from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
+from spatius.proto.generated import message_pb2
 
 
 def _require_env(*names: str) -> dict[str, str]:
@@ -36,7 +35,7 @@ def _endpoint_kwargs() -> dict[str, str]:
     }
 
 
-class _MotionCollector:
+class _AnimationCollector:
     def __init__(self):
         self.frames: list[tuple[message_pb2.Message, bool]] = []
         self.last = False
@@ -46,7 +45,6 @@ class _MotionCollector:
     def on_frame(self, payload: bytes, is_last: bool) -> None:
         envelope = message_pb2.Message()
         envelope.ParseFromString(payload)
-        print(f"motion frame payload length: {len(payload)} bytes", flush=True)
         self.frames.append((envelope, is_last))
         if is_last:
             self.last = True
@@ -57,7 +55,7 @@ class _MotionCollector:
 
     def on_close(self) -> None:
         if not self.last and not self.error:
-            self.finish(Exception("Session closed before final motion frame"))
+            self.finish(Exception("Session closed before final animation frame"))
         else:
             self.finish(None)
 
@@ -70,7 +68,7 @@ class _MotionCollector:
         try:
             await asyncio.wait_for(self._done.wait(), timeout=timeout)
         except asyncio.TimeoutError as exc:
-            raise TimeoutError("Timed out waiting for motion frames") from exc
+            raise TimeoutError("Timed out waiting for animation frames") from exc
 
         if self.error is not None:
             raise self.error
@@ -81,7 +79,7 @@ class _MotionCollector:
     "Set SPATIUS_RUN_E2E=1 to run end-to-end network tests",
 )
 class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
-    async def test_send_audio_receives_motion_frames(self):
+    async def test_prism_send_audio_receives_animation_frames(self):
         env = _require_env(
             "SPATIUS_E2E_API_KEY",
             "SPATIUS_E2E_APP_ID",
@@ -113,13 +111,6 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
         timeout_seconds = float(os.getenv("SPATIUS_E2E_TIMEOUT_SECONDS", "45"))
         chunk_size = int(os.getenv("SPATIUS_E2E_CHUNK_SIZE", "4096"))
         self.assertGreater(chunk_size, 0)
-        emotion = os.getenv("SPATIUS_E2E_EMOTION")
-        weights_value = os.getenv("SPATIUS_E2E_EXPECTED_EMOTION_WEIGHTS", "")
-        expected_weights = (
-            [float(value) for value in weights_value.split(",")]
-            if weights_value
-            else None
-        )
         audio_path = Path(
             os.getenv(
                 "SPATIUS_E2E_AUDIO_PATH",
@@ -136,8 +127,8 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
             raise unittest.SkipTest(f"E2E audio file not found: {audio_path}")
 
         audio_bytes = audio_path.read_bytes()
-        collector = _MotionCollector()
-        session = new_spectrum_session(
+        collector = _AnimationCollector()
+        session = new_prism_session(
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),
@@ -159,70 +150,30 @@ class TestE2ERequest(unittest.IsolatedAsyncioTestCase):
 
         try:
             await session.init()
-            detail = await session.get_avatar_detail()
-            await session.start()
+            connection_id = await session.start()
         except SessionTokenError as exc:
             raise AssertionError(
                 "Expected valid e2e credentials, but session token creation failed"
             ) from exc
 
-        label = emotion or detail.default_emotion
         try:
-            req_id = await session.begin_reply(label)
-            sent_id = await self._send_audio_for_format(
+            req_id = await self._send_audio_for_format(
                 session, audio_bytes, audio_format, chunk_size
             )
-            self.assertEqual(sent_id, req_id)
             await collector.wait(timeout=timeout_seconds)
         finally:
             await session.close()
 
         self.assertGreater(len(collector.frames), 0)
         self.assertTrue(collector.last)
-        keyframes = [
-            frame
-            for envelope, _ in collector.frames
-            for frame in envelope.server_response_motion.animation.keyframes
-        ]
-        self.assertGreater(len(keyframes), 0)
-        # private avatars carry the 712-byte field 8 and leave fields 1-6 empty
-        self.assertTrue(all(len(frame.pbx) == 712 or frame.expr for frame in keyframes))
-        self.assertTrue(
-            all(
-                len(frame.emotion_weights) == len(detail.available_emotions)
-                for frame in keyframes
-            )
-        )
         for envelope, is_last in collector.frames:
-            self.assertEqual(envelope.type, message_pb2.MESSAGE_SERVER_RESPONSE_MOTION)
-            motion = envelope.server_response_motion
-            self.assertEqual(motion.req_id, req_id)
-            self.assertEqual(motion.avatar_id, env["SPATIUS_E2E_AVATAR_ID"])
-            self.assertTrue(motion.connection_id)
-            self.assertEqual(motion.end, is_last)
-            self.assertEqual(motion.emotion, label)
-        for frame in keyframes:
-            for channel in (
-                frame.expr,
-                frame.body_pose,
-                frame.jaw_pose,
-                frame.eyelid,
-                frame.leye_pose,
-                frame.reye_pose,
-                frame.emotion_weights,
-            ):
-                self.assertTrue(all(math.isfinite(value) for value in channel))
-            if expected_weights is not None:
-                self.assertEqual(len(frame.emotion_weights), len(expected_weights))
-                for actual, expected in zip(frame.emotion_weights, expected_weights):
-                    self.assertAlmostEqual(actual, expected, places=6)
-        print(f"received {len(keyframes)} motion frames", flush=True)
-
-        last_message, last_flag = collector.frames[-1]
-        self.assertTrue(last_flag)
-        self.assertEqual(last_message.type, message_pb2.MESSAGE_SERVER_RESPONSE_MOTION)
-        self.assertEqual(last_message.server_response_motion.req_id, req_id)
-        self.assertTrue(last_message.server_response_motion.end)
+            self.assertEqual(envelope.type, message_pb2.MESSAGE_SERVER_RESPONSE_ANIMATION)
+            self.assertEqual(envelope.WhichOneof("data"), "server_response_animation")
+            animation = envelope.server_response_animation
+            self.assertEqual(animation.req_id, req_id)
+            self.assertEqual(animation.connection_id, connection_id)
+            self.assertEqual(animation.end, is_last)
+        self.assertTrue(collector.frames[-1][1])
 
     async def _send_audio_for_format(
         self,

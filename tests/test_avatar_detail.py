@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 import aiohttp
 
-from spatius import AvatarDetail, AvatarSDKError, AvatarSDKErrorCode, new_spectrum_session
+from spatius import AvatarDetail, AvatarSDKError, AvatarSDKErrorCode, LiveKitTransportConfig, new_spectrum_session
 from spatius.avatar_detail import AVATAR_DETAIL_TIMEOUT_S
 
 
@@ -69,6 +69,7 @@ class TestAvatarDetail(unittest.IsolatedAsyncioTestCase):
 
     def session(self, **kwargs):
         config = {
+            "transport": LiveKitTransportConfig(url="wss://rtc.invalid", token="token"),
             "region": "us-west",
             "app_id": "test-app",
             "api_key": "test-api-key",
@@ -127,7 +128,10 @@ class TestAvatarDetail(unittest.IsolatedAsyncioTestCase):
 
     async def test_init_caches_detail_from_resolved_region(self):
         client, _ = self.http(_Response())
-        session = new_spectrum_session(app_id="app", api_key="key", avatar_id="avatar")
+        session = new_spectrum_session(
+            app_id="app", api_key="key", avatar_id="avatar",
+            transport=LiveKitTransportConfig(url="wss://rtc.invalid", token="token"),
+        )
         with (
             patch(
                 "spatius.avatar_session.resolve_region_with_cache_info",
