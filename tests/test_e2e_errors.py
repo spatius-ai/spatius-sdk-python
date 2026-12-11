@@ -7,7 +7,7 @@ from spatius import (
     AvatarSDKErrorCode,
     LiveKitTransportConfig,
     SessionTokenError,
-    new_avatar_session,
+    new_spectrum_session,
 )
 
 
@@ -39,8 +39,7 @@ def _endpoint_kwargs() -> dict[str, str]:
 )
 class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
     async def test_start_with_bogus_credentials_surfaces_structured_error(self):
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             **_endpoint_kwargs(),
             api_key="unused-for-this-test",
             avatar_id="e2e-invalid-avatar",
@@ -74,8 +73,7 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
             "spatius-e2e-missing-avatar-404",
         ).strip()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),
@@ -108,8 +106,7 @@ class TestE2EErrors(unittest.IsolatedAsyncioTestCase):
             "SPATIUS_E2E_LIVEKIT_URL",
         )
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             api_key=env["SPATIUS_E2E_API_KEY"],
             app_id=env["SPATIUS_E2E_APP_ID"],
             **_endpoint_kwargs(),

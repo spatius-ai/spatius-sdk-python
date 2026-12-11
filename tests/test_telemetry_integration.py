@@ -12,9 +12,9 @@ only exercises the SDK telemetry exporters against the deployed proxy.
 import os
 import unittest
 
-from spatius import AvatarSession, configure_telemetry, shutdown_telemetry
+from spatius import SpectrumSession, configure_telemetry, shutdown_telemetry
 from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
-from spatius.session_config import SessionConfig
+from spatius.session_config import SpectrumSessionConfig
 
 
 @unittest.skipUnless(
@@ -32,9 +32,8 @@ class TestLiveTelemetryProxy(unittest.IsolatedAsyncioTestCase):
 
         configure_telemetry("https://t.spatialwalk.top")
         try:
-            session = AvatarSession(
-                SessionConfig(
-                    model="spectrum",
+            session = SpectrumSession(
+                SpectrumSessionConfig(
                     app_id="python-sdk-telemetry-integration",
                     avatar_id="telemetry-smoke-test",
                     region="us-west",

@@ -235,7 +235,7 @@ class TestAvatarConnectionPool(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 
@@ -284,7 +284,7 @@ class TestAvatarConnectionPool(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 
@@ -341,7 +341,7 @@ class TestAvatarConnectionPool(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 
@@ -419,7 +419,7 @@ class TestAvatarConnectionPool(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 
@@ -515,7 +515,7 @@ class TestConcurrentAudioProcessing(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 
@@ -531,7 +531,7 @@ class TestConcurrentAudioProcessing(unittest.IsolatedAsyncioTestCase):
 
         audio = b"test audio data"
         with patch(
-            "spatius.avatar_session.AvatarSession.get_avatar_detail",
+            "spatius.avatar_session.SpectrumSession.get_avatar_detail",
             new=fake_avatar_detail,
         ):
             result = await process_audio_request(pool, audio, 0)
@@ -627,7 +627,7 @@ class TestLongLivedConnections(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 
@@ -740,7 +740,7 @@ class TestLongLivedConnections(unittest.IsolatedAsyncioTestCase):
                 patch(
                     "spatius.avatar_session.asyncio.create_task", new=fake_create_task
                 ),
-                patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+                patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
             ):
                 await pool.initialize()
 
@@ -812,7 +812,7 @@ class TestLongLivedConnections(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 
@@ -895,7 +895,7 @@ class TestLongLivedConnections(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 
@@ -976,7 +976,7 @@ class TestLongLivedConnections(unittest.IsolatedAsyncioTestCase):
         with (
             patch("spatius.avatar_session.websockets.connect", new=fake_connect),
             patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
-            patch("spatius.avatar_session.AvatarSession.init", new=fake_init),
+            patch("spatius.avatar_session.SpectrumSession.init", new=fake_init),
         ):
             await pool.initialize()
 

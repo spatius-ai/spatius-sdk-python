@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from spatius import AvatarSession, SessionTokenError, new_avatar_session
+from spatius import SpectrumSession, SessionTokenError, new_spectrum_session
 
 # Configuration
 POOL_SIZE = 100  # Number of connections to maintain
@@ -95,7 +95,7 @@ class AnimationCollector:
 class PooledConnection:
     """A pooled avatar session with its collector."""
 
-    session: AvatarSession
+    session: SpectrumSession
     collector: AnimationCollector
     connection_id: str
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -185,7 +185,7 @@ class AvatarConnectionPool:
             minutes=self._session_ttl
         )
 
-        session = new_avatar_session(model="spectrum", **config)
+        session = new_spectrum_session(**config)
 
         # Initialize and start the session
         await session.init()

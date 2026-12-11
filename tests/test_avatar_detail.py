@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 import aiohttp
 
-from spatius import AvatarDetail, AvatarSDKError, AvatarSDKErrorCode, new_avatar_session
+from spatius import AvatarDetail, AvatarSDKError, AvatarSDKErrorCode, new_spectrum_session
 from spatius.avatar_detail import AVATAR_DETAIL_TIMEOUT_S
 
 
@@ -75,7 +75,7 @@ class TestAvatarDetail(unittest.IsolatedAsyncioTestCase):
             "avatar_id": "test-avatar",
         }
         config.update(kwargs)
-        session = new_avatar_session(model="spectrum", **config)
+        session = new_spectrum_session(**config)
         session._session_token = "private-session-token"
         return session
 
@@ -127,7 +127,7 @@ class TestAvatarDetail(unittest.IsolatedAsyncioTestCase):
 
     async def test_init_caches_detail_from_resolved_region(self):
         client, _ = self.http(_Response())
-        session = new_avatar_session(model="spectrum", app_id="app", api_key="key", avatar_id="avatar")
+        session = new_spectrum_session(app_id="app", api_key="key", avatar_id="avatar")
         with (
             patch(
                 "spatius.avatar_session.resolve_region_with_cache_info",

@@ -20,7 +20,7 @@ from spatius import (
     LiveKitTransportConfig,
     OggOpusEncoderConfig,
     SessionTokenError,
-    new_avatar_session,
+    new_spectrum_session,
 )
 from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
@@ -31,7 +31,7 @@ _TEST_AVATAR_DETAIL = AvatarDetail(("happy", "sad"), "happy")
 
 
 def _session_with_avatar_detail():
-    session = new_avatar_session(model="spectrum", region="us-west", avatar_id="avatar", app_id="app")
+    session = new_spectrum_session(region="us-west", avatar_id="avatar", app_id="app")
     session._session_token = "session-token"
     session._avatar_detail = _TEST_AVATAR_DETAIL
     return session
@@ -147,8 +147,8 @@ def _mk_server_error(code: int = 123, message: str = "bad") -> bytes:
 
 
 class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
-    def test_new_avatar_session_defaults_endpoints_from_region(self):
-        session = new_avatar_session(model="spectrum", region="eu-central")
+    def test_new_spectrum_session_defaults_endpoints_from_region(self):
+        session = new_spectrum_session(region="eu-central")
 
         self.assertEqual(
             session.config.console_endpoint_url,
@@ -159,8 +159,8 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             "wss://api.eu-central.spatius.ai/v3/driveningress",
         )
 
-    def test_new_avatar_session_defaults_cn_endpoints_from_region(self):
-        session = new_avatar_session(model="spectrum", region="cn-beijing")
+    def test_new_spectrum_session_defaults_cn_endpoints_from_region(self):
+        session = new_spectrum_session(region="cn-beijing")
 
         self.assertEqual(
             session.config.console_endpoint_url,
@@ -171,9 +171,8 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             "wss://api.cn-beijing.spatialwalk.top/v3/driveningress",
         )
 
-    def test_new_avatar_session_explicit_endpoints_override_region(self):
-        session = new_avatar_session(
-            model="spectrum",
+    def test_new_spectrum_session_explicit_endpoints_override_region(self):
+        session = new_spectrum_session(
             region="eu-central",
             console_endpoint_url="https://console.example.com/v1/console",
             ingress_endpoint_url="wss://api.example.com/v3/driveningress",
@@ -189,8 +188,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_init_raises_structured_session_token_error(self):
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             console_endpoint_url="https://console.example.com",
             api_key="api",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
@@ -220,8 +218,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Failed to create session token (HTTP 400)", err.message)
 
     async def test_init_wraps_transport_errors(self):
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             console_endpoint_url="https://console.example.com",
             api_key="api",
             expire_at=datetime.now(timezone.utc) + timedelta(minutes=5),
@@ -256,8 +253,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -307,8 +303,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -339,8 +334,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="http://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -373,8 +367,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -409,8 +402,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             "request_label": "example",
             "future_option": "enabled",
         }
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -447,8 +439,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         for uid in (1, 123, 2**32 - 1):
             with self.subTest(uid=uid):
-                session = new_avatar_session(
-                    model="spectrum",
+                session = new_spectrum_session(
                     ingress_endpoint_url="https://ingress.example.com",
                     console_endpoint_url="https://console.example.com",
                     api_key="api",
@@ -490,8 +481,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -546,8 +536,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -589,8 +578,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -610,7 +598,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         fake_ws: _FakeWebSocket = session._connection  # type: ignore[assignment]
         pre_encoded = b"OggS-pre-encoded"
-        await session.set_expression("happy")
+        await session.begin_reply("happy")
         req_id = await session.send_audio(pre_encoded, end=True)
 
         audio_msg = message_pb2.Message()
@@ -634,8 +622,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             return _DummyTask()
 
         encoded_results: list[tuple[str, bytes]] = []
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -660,7 +647,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         fake_ws: _FakeWebSocket = session._connection  # type: ignore[assignment]
         pcm_frame = b"\x00\x00" * 480
-        await session.set_expression("happy")
+        await session.begin_reply("happy")
         req_id = await session.send_audio(pcm_frame, end=True)
 
         audio_msg = message_pb2.Message()
@@ -686,8 +673,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -709,7 +695,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         ):
             await session.start()
 
-        await session.set_expression("happy")
+        await session.begin_reply("happy")
         with self.assertLogs("spatius.avatar_session", level="ERROR") as logs:
             await session.send_audio(b"\x00\x00" * 480, end=True)
 
@@ -728,8 +714,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -750,7 +735,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
         fake_ws: _FakeWebSocket = session._connection  # type: ignore[assignment]
 
-        await session.set_expression("happy")
+        await session.begin_reply("happy")
         req_id = await session.send_audio(b"\x00\x00" * 100, end=False)
         self.assertEqual(len(fake_ws.sent), 2)
 
@@ -768,8 +753,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     async def test_motion_callback_preserves_complete_binary_envelope(self):
         got: list[tuple[bytes, bool]] = []
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             region="us-west",
             transport_frames=lambda data, last: got.append((bytes(data), bool(last))),
         )
@@ -817,8 +801,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
     async def test_motion_type_without_motion_payload_is_protocol_error(self):
         errors = []
         frames = []
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             region="us-west",
             on_error=errors.append,
             transport_frames=lambda data, end: frames.append((data, end)),
@@ -838,7 +821,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         connection = _FakeWebSocket()
         session._connection = connection
         try:
-            req_id = await session.set_expression("happy", "sad")
+            req_id = await session.begin_reply("happy", "sad")
             self.assertEqual(await session.send_audio(b"first"), req_id)
             self.assertEqual(await session.send_audio(b"", end=True), req_id)
             messages = [
@@ -870,7 +853,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             await session.close()
 
     async def test_concurrent_first_chunks_share_one_default_expression(self):
-        session = new_avatar_session(model="spectrum", region="us-west")
+        session = new_spectrum_session(region="us-west")
         connection = _FakeWebSocket()
         session._connection = connection
         entered, release = asyncio.Event(), asyncio.Event()
@@ -907,7 +890,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             await session.close()
 
     async def test_default_expression_lookup_failure_can_be_retried(self):
-        session = new_avatar_session(model="spectrum", region="us-west")
+        session = new_spectrum_session(region="us-west")
         connection = _FakeWebSocket()
         session._connection = connection
         try:
@@ -932,10 +915,10 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             for invalid in ((), ("",), ("happy", "happy"), ("happy", 0.5)):
                 with self.subTest(expressions=invalid):
                     with self.assertRaises(ValueError):
-                        await session.set_expression(*invalid)  # type: ignore[arg-type]
-            await session.set_expression("happy")
+                        await session.begin_reply(*invalid)  # type: ignore[arg-type]
+            await session.begin_reply("happy")
             with self.assertRaises(ValueError):
-                await session.set_expression("sad")
+                await session.begin_reply("sad")
             self.assertEqual(len(connection.sent), 1)
         finally:
             await session.close()
@@ -947,13 +930,13 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         connection = _FakeWebSocket()
         session._connection = connection
         try:
-            req_id = await session.set_expression("happy")
+            req_id = await session.begin_reply("happy")
             await session.send_audio(b"first")
             self.assertEqual(await session.interrupt(), req_id)
             interrupt = message_pb2.Message.FromString(connection.sent[-1])
             self.assertEqual(interrupt.type, message_pb2.MESSAGE_CLIENT_INTERRUPT)
             self.assertEqual(interrupt.client_interrupt.req_id, req_id)
-            self.assertNotEqual(await session.set_expression("sad"), req_id)
+            self.assertNotEqual(await session.begin_reply("sad"), req_id)
         finally:
             await session.close()
 
@@ -961,7 +944,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         session = _session_with_avatar_detail()
         session._connection = _FakeWebSocket()
         try:
-            previous = await session.set_expression("happy")
+            previous = await session.begin_reply("happy")
             await session.send_audio(b"first")
             with self.assertNoLogs("spatius.avatar_session", level="WARNING"):
                 listening = await session.user_speak_start()
@@ -977,7 +960,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await session.interrupt(), listening)
             with self.assertRaises(ValueError):
                 await session.user_speak_end()
-            fresh = await session.set_expression("sad")
+            fresh = await session.begin_reply("sad")
             self.assertNotIn(fresh, (previous, listening))
         finally:
             await session.close()
@@ -986,7 +969,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         session = _session_with_avatar_detail()
         connection = _FakeWebSocket()
         session._connection = connection
-        await session.set_expression("happy")
+        await session.begin_reply("happy")
         await session.close()
         self.assertTrue(connection._closed)
         self.assertIsNone(session._turn_req_id)
@@ -1003,8 +986,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1029,8 +1011,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(err.server_detail, "bad params")
 
     async def test_async_context_manager_runs_lifecycle(self):
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1069,8 +1050,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1103,8 +1083,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1138,8 +1117,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1168,8 +1146,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1188,10 +1165,9 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(err.server_detail)
         self.assertIn("credits exhausted", cast(str, err.server_detail))
 
-    def test_new_avatar_session_defaults_expire_at(self):
+    def test_new_spectrum_session_defaults_expire_at(self):
         before = datetime.now(timezone.utc)
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1204,10 +1180,9 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(expire_at, before + timedelta(minutes=59))
         self.assertLessEqual(expire_at, datetime.now(timezone.utc) + timedelta(hours=1))
 
-    def test_new_avatar_session_treats_naive_expire_at_as_utc(self):
+    def test_new_spectrum_session_treats_naive_expire_at_as_utc(self):
         naive = datetime(2030, 1, 1, 12, 0, 0)
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1221,8 +1196,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     async def test_runtime_server_error_callback_receives_avatar_sdk_error(self):
         got: list[Exception] = []
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1247,8 +1221,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     async def test_runtime_billing_error_code_is_mapped(self):
         got: list[Exception] = []
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1269,8 +1242,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     async def test_runtime_grpc_unauthenticated_egress_error_is_mapped(self):
         got: list[Exception] = []
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1307,8 +1279,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
             coro.close()
             return _DummyTask()
 
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",
@@ -1330,8 +1301,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
 
     async def test_read_loop_reports_unexpected_connection_close(self):
         got: list[Exception] = []
-        session = new_avatar_session(
-            model="spectrum",
+        session = new_spectrum_session(
             ingress_endpoint_url="https://ingress.example.com",
             console_endpoint_url="https://console.example.com",
             api_key="api",

@@ -9,8 +9,8 @@ from opentelemetry.sdk.trace.export import SpanExportResult
 import spatius.telemetry as telemetry
 from spatius import (
     AvatarDetail,
-    AvatarSession,
-    SessionConfig,
+    SpectrumSession,
+    SpectrumSessionConfig,
     configure_telemetry,
     shutdown_telemetry,
 )
@@ -197,9 +197,8 @@ class TestTracePropagation(unittest.IsolatedAsyncioTestCase):
             patch.object(telemetry, "OTLPSpanExporter", return_value=span_exporter),
             patch.object(telemetry, "OTLPMetricExporter", return_value=metric_exporter),
         ):
-            session = AvatarSession(
-                SessionConfig(
-                    model="spectrum",
+            session = SpectrumSession(
+                SpectrumSessionConfig(
                     api_key="api",
                     app_id="app",
                     avatar_id="avatar",
@@ -217,7 +216,7 @@ class TestTracePropagation(unittest.IsolatedAsyncioTestCase):
                 await session.start()
 
             session._avatar_detail = AvatarDetail(("happy",), "happy")
-            await session.set_expression("happy")
+            await session.begin_reply("happy")
             req_id = await session.send_audio(b"first", end=False)
             await session.send_audio(b"second", end=True)
 

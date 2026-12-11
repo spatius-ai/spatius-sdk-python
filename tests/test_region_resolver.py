@@ -7,7 +7,7 @@ from unittest.mock import patch
 import aiohttp
 
 import spatius.bootstrap as bootstrap
-from spatius import new_avatar_session
+from spatius import new_prism_session
 from spatius.bootstrap import (
     BootstrapError,
     fetch_bootstrap,
@@ -314,7 +314,7 @@ class TestInitRegionResolution(unittest.IsolatedAsyncioTestCase):
         kwargs.setdefault(
             "expire_at", datetime.now(timezone.utc) + timedelta(minutes=5)
         )
-        return new_avatar_session(**kwargs)
+        return new_prism_session(**kwargs)
 
     def _token_ok_session(self):
         return _FakeClientSession(
