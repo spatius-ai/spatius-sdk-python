@@ -17,6 +17,7 @@ from spatius.proto.generated.spectrum import spectrum_pb2 as spectrum
 class TestModel(unittest.IsolatedAsyncioTestCase):
     async def test_two_models_share_one_process(self):
         packets = {prism: [], spectrum: []}
+        interrupts = {prism: asyncio.Queue(), spectrum: asyncio.Queue()}
         lookups = []
         replies = {}
 
@@ -44,20 +45,19 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
                     reply = wire.Message(type=wire.MESSAGE_SERVER_CONFIRM_SESSION)
                     reply.server_confirm_session.connection_id = wire.DESCRIPTOR.package
                     await ws.send_bytes(reply.SerializeToString())
-                elif event == "client_audio_input":
-                    reply = wire.Message(type=5)
-                    frame = (
-                        reply.server_response_animation
-                        if wire is prism
-                        else reply.server_response_motion
-                    )
+                elif event == "client_audio_input" and wire is prism:
+                    reply = prism.Message(type=prism.MESSAGE_SERVER_RESPONSE_ANIMATION)
+                    frame = reply.server_response_animation
                     frame.req_id = msg.client_audio_input.req_id
                     frame.end = True
                     raw = reply.SerializeToString() + bytes([120, 1])
                     replies[frame.req_id] = raw
                     await ws.send_bytes(raw)
                 elif event == "client_interrupt":
-                    await ws.send_bytes(replies[msg.client_interrupt.req_id])
+                    req_id = msg.client_interrupt.req_id
+                    interrupts[wire].put_nowait(req_id)
+                    if wire is prism:
+                        await ws.send_bytes(replies[req_id])
             return ws
 
         app = web.Application()
@@ -72,29 +72,43 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
         origin = f"http://127.0.0.1:{server.addresses[0][1]}"
         async with AsyncExitStack() as stack:
             sessions = {}
+            received = asyncio.Queue()
             for version, wire in (("v2", prism), ("v3", spectrum)):
-                received = asyncio.Queue()
-                factory = new_spectrum_session if wire is spectrum else new_prism_session
-                session = factory(
+                options = dict(
                     api_key="key",
                     app_id="app",
                     avatar_id=version,
                     console_endpoint_url=origin,
                     ingress_endpoint_url=f"{origin}/{version}/driveningress/?route=alpha&route=beta",
-                    transport_frames=lambda data, end, q=received: q.put_nowait(
-                        (data, end)
-                    ),
                 )
+                if wire is prism:
+                    session = new_prism_session(
+                        **options,
+                        transport_frames=lambda data, end: received.put_nowait((data, end)),
+                    )
+                else:
+                    session = new_spectrum_session(
+                        **options,
+                        transport=LiveKitTransportConfig(url="wss://rtc.invalid", token="token"),
+                    )
                 await stack.enter_async_context(session)
-                sessions[wire] = session, received
+                sessions[wire] = session
                 self.assertEqual(lookups, ["v3"] if wire is spectrum else [])
             for _ in range(2):
-                for wire, (session, received) in sessions.items():
+                for wire, session in sessions.items():
                     req_id = await session.send_audio(b"\x01\x00", end=True)
-                    frame = await asyncio.wait_for(received.get(), 2)
-                    self.assertEqual(frame, (replies[req_id], True))
+                    if wire is prism:
+                        frame = await asyncio.wait_for(received.get(), 2)
+                        self.assertEqual(frame, (replies[req_id], True))
                     self.assertEqual(await session.interrupt(), req_id)
-                    await asyncio.wait_for(received.get(), 2)
+                    self.assertEqual(
+                        await asyncio.wait_for(interrupts[wire].get(), 2), req_id
+                    )
+                    if wire is prism:
+                        self.assertEqual(
+                            await asyncio.wait_for(received.get(), 2),
+                            (replies[req_id], True),
+                        )
                     expected = [(3, req_id), (7 if wire is prism else 6, req_id)]
                     if wire is spectrum:
                         expected.insert(0, (10, req_id))
@@ -102,20 +116,25 @@ class TestModel(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(lookups, ["v3"])
 
     async def test_model_selection(self):
+        transport = LiveKitTransportConfig(url="wss://rtc.invalid", token="token")
         with self.assertRaisesRegex(TypeError, "transport"):
-            new_prism_session(
-                transport=LiveKitTransportConfig(url="wss://rtc.invalid", token="token")
-            )
+            new_prism_session(transport=transport)
         with self.assertRaisesRegex(TypeError, "agora_egress"):
-            new_spectrum_session(agora_egress=AgoraEgressConfig())
-        for name in ("user_speak_start", "user_speak_end", "begin_reply", "get_avatar_detail"):
-            self.assertFalse(hasattr(new_prism_session(), name))
-            self.assertTrue(hasattr(new_spectrum_session(), name))
-        for model, version in (("prism", "v2"), ("spectrum", "v3")):
-            factory = new_prism_session if model == "prism" else new_spectrum_session
-            config = factory(region="us-west").config
+            new_spectrum_session(transport=transport, agora_egress=AgoraEgressConfig())
+        prism_session = new_prism_session(region="us-west")
+        spectrum_session = new_spectrum_session(region="us-west", transport=transport)
+        for name in (
+            "user_speak_start",
+            "user_speak_end",
+            "begin_reply",
+            "get_avatar_detail",
+        ):
+            self.assertFalse(hasattr(prism_session, name))
+            self.assertTrue(hasattr(spectrum_session, name))
+        for session, version in ((prism_session, "v2"), (spectrum_session, "v3")):
+            config = session.config
             result = await prewarm(
-                model=model, app_id="app", region="us-west", warm_tls=False
+                model=config.model, app_id="app", region="us-west", warm_tls=False
             )
             self.assertEqual(result.ingress_endpoint_url, config.ingress_endpoint_url)
             self.assertTrue(

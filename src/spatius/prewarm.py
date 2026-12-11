@@ -27,7 +27,7 @@ from typing import List, Optional
 from .avatar_session import fetch_session_token, resolve_session_endpoints
 from .bootstrap import RESOLVE_TIMEOUT_S
 from .net import host_port_for_url, warm_tls_connection
-from .session_config import DEFAULT_REGION_REQUEST, PrismSessionConfig, SpectrumSessionConfig, _SessionConfig
+from .session_config import DEFAULT_REGION_REQUEST, _SessionConfig
 from .telemetry import finish_span, record_metric, set_resource_context, start_span
 from .token_cache import store_session_token
 
@@ -145,6 +145,23 @@ async def prewarm(
     return result
 
 
+@dataclass
+class _PrewarmConfig(_SessionConfig):
+    """Resolve endpoints and tokens without configuring a session output."""
+
+    session_model: str = field(kw_only=True)
+    region: str = DEFAULT_REGION_REQUEST
+    console_endpoint_url: str = ""
+    ingress_endpoint_url: str = ""
+
+    @property
+    def model(self) -> str:
+        return self.session_model
+
+    def _validate_output(self) -> None:
+        pass
+
+
 async def _prewarm_impl(
     *,
     model: str,
@@ -161,8 +178,8 @@ async def _prewarm_impl(
 ) -> PrewarmResult:
     result = PrewarmResult()
     try:
-        config_type = SpectrumSessionConfig if model == "spectrum" else PrismSessionConfig
-        config = config_type(
+        config = _PrewarmConfig(
+            session_model=model,
             app_id=app_id,
             api_key=api_key or "",
             region=region,

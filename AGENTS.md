@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository.
 
 ## What this repo is
 
-Python SDK for WebSocket-based avatar sessions, published as `spatius` on PyPI. Clients stream audio to the backend and receive Prism V2 animation frames by default or Spectrum V3 motion messages when explicitly selected. The two protobuf descriptors live in `proto/message.proto` and `proto/spectrum/spectrum.proto`.
+Python SDK for Prism V2 and Spectrum V3 avatar sessions, published as `spatius` on PyPI. The two protobuf descriptors live in `proto/message.proto` and `proto/spectrum/spectrum.proto`.
 
 ## Layout
 
@@ -20,8 +20,8 @@ Python SDK for WebSocket-based avatar sessions, published as `spatius` on PyPI. 
 Behavioral facts that are easy to get wrong:
 
 - Auth is header-based by default; `use_query_auth=True` switches to query-param auth.
-- WebSocket is the default transport. Optional LiveKit/Agora transports stream output to a room/channel; configuration, audio input and interruption still use the WebSocket.
-- For Spectrum, the `transport_frames` callback receives the complete, unchanged V3 `Message` binary containing `server_response_motion`, plus its `end` flag.
+- Spectrum requires LiveKit, Agora, or TRTC output. Both models still send configuration, audio input and interrupts over WebSocket.
+- Only Prism supports WebSocket frame callbacks in 1.x, deprecated for removal in 2.0.0. Preserve the callback and default output for existing Prism callers.
 - Spectrum `set_expression("happy")` accepts emotion labels. The SDK sends each selected label at strength 1.0, including the automatic default.
 - In Spectrum, W3C trace context belongs to `ClientConfigureSession`, not individual audio messages.
 - The Python `sample_rate` option maps to the wire field `audio_sample_rate`. Python `bitrate` configures only the optional local audio encoder.

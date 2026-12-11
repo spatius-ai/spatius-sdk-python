@@ -12,8 +12,7 @@ only exercises the SDK telemetry exporters against the deployed proxy.
 import os
 import unittest
 
-from spatius import SpectrumSession, configure_telemetry, shutdown_telemetry
-from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
+from spatius import AvatarDetail, LiveKitTransportConfig, SpectrumSession, configure_telemetry, shutdown_telemetry
 from spatius.session_config import SpectrumSessionConfig
 
 
@@ -34,6 +33,7 @@ class TestLiveTelemetryProxy(unittest.IsolatedAsyncioTestCase):
         try:
             session = SpectrumSession(
                 SpectrumSessionConfig(
+                    transport=LiveKitTransportConfig(url="wss://rtc.invalid", token="token"),
                     app_id="python-sdk-telemetry-integration",
                     avatar_id="telemetry-smoke-test",
                     region="us-west",
@@ -42,14 +42,10 @@ class TestLiveTelemetryProxy(unittest.IsolatedAsyncioTestCase):
                 )
             )
             session._connection = FakeConnection()
+            session._avatar_detail = AvatarDetail(("neutral",), "neutral")
 
             req_id = await session.send_audio(b"\x00\x00" * 160, end=True)
-
-            response = message_pb2.Message()
-            response.type = message_pb2.MESSAGE_SERVER_RESPONSE_MOTION
-            response.server_response_motion.req_id = req_id
-            response.server_response_motion.end = True
-            await session._handle_binary_message(response.SerializeToString())
+            self.assertNotIn(req_id, session._request_telemetry)
             await session.close()
         finally:
             # shutdown() flushes the batch span processor and metric reader.

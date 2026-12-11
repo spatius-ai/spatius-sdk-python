@@ -3,20 +3,17 @@ import unittest
 
 from aiohttp import WSMsgType, web
 
-from spatius import new_spectrum_session
+from spatius import AgoraTransportConfig, new_spectrum_session
 from spatius.proto.generated.spectrum import spectrum_pb2 as message_pb2
 
 
 class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
-    async def test_token_handshake_audio_motion_and_interrupt(self):
+    async def test_token_metadata_rtc_handshake_audio_and_interrupt(self):
         received = []
         connection_headers = {}
         token_requests = []
         detail_requests = []
-        frames = []
         errors = []
-        sent_motion = []
-        expressions = {}
         completed = asyncio.Event()
         interrupted = asyncio.get_running_loop().create_future()
 
@@ -64,44 +61,15 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
                             ),
                         ).SerializeToString()
                     )
-                elif envelope.type == message_pb2.MESSAGE_CLIENT_SET_EXPRESSION:
-                    event = envelope.client_set_expression
-                    expressions[event.req_id] = event.expressions[0].label
                 elif (
                     envelope.type == message_pb2.MESSAGE_CLIENT_AUDIO_INPUT
                     and envelope.client_audio_input.end
                 ):
-                    audio = envelope.client_audio_input
-                    for end in (False, True):
-                        payload = message_pb2.Message(
-                            type=message_pb2.MESSAGE_SERVER_RESPONSE_MOTION,
-                            server_response_motion=message_pb2.ServerResponseMotion(
-                                connection_id="local-connection",
-                                req_id=audio.req_id,
-                                avatar_id="local-avatar",
-                                emotion=expressions[audio.req_id],
-                                end=end,
-                                animation=message_pb2.MotionAnimation(
-                                    keyframes=[
-                                        message_pb2.MotionFrame(
-                                            emotion_weights=[0.25, 0.75],
-                                            pbx=bytes(range(256)) * 2 + bytes(200),
-                                        )
-                                    ],
-                                ),
-                            ),
-                        ).SerializeToString()
-                        sent_motion.append(payload)
-                        await ws.send_bytes(payload)
+                    completed.set()
                 elif envelope.type == message_pb2.MESSAGE_CLIENT_INTERRUPT:
                     if not interrupted.done():
                         interrupted.set_result(envelope)
             return ws
-
-        def on_frame(payload, end):
-            frames.append((bytes(payload), end))
-            if end:
-                completed.set()
 
         app = web.Application()
         app.router.add_post("/v1/console/session-tokens", create_token)
@@ -120,7 +88,7 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
             console_endpoint_url=f"{origin}/v1/console",
             ingress_endpoint_url=f"{origin}/v3/driveningress",
             sample_rate=16000,
-            transport_frames=on_frame,
+            transport=AgoraTransportConfig(channel_name="room", token="rtc-token", uid=42),
             on_error=errors.append,
         )
         try:
@@ -194,7 +162,8 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
         config = received[0].client_configure_session
         self.assertEqual(config.audio_sample_rate, 16000)
         self.assertEqual(config.audio_format, message_pb2.AUDIO_FORMAT_PCM_S16LE)
-        self.assertIn(config.transport.WhichOneof("destination"), (None, "websocket"))
+        self.assertEqual(config.transport.WhichOneof("destination"), "agora")
+        self.assertEqual(config.transport.agora.uid, 42)
         turn_events = [
             (packet.type, getattr(packet, packet.WhichOneof("data")).req_id)
             for packet in received[1:]
@@ -236,24 +205,6 @@ class TestLocalV3WebSocket(unittest.IsolatedAsyncioTestCase):
             b"".join(packet.audio for packet in audio[:3]),
             b"\x01\x00" * 160 + b"\x02\x00" * 160,
         )
-        # motion reaches the callback as the exact envelope the service sent,
-        # including the 712-byte field 8
-        self.assertEqual(
-            frames,
-            [
-                (sent_motion[0], False),
-                (sent_motion[1], True),
-                (sent_motion[2], False),
-                (sent_motion[3], True),
-            ],
-        )
-        last_motion = message_pb2.Message.FromString(
-            frames[-1][0]
-        ).server_response_motion
-        self.assertEqual(
-            (last_motion.req_id, last_motion.emotion), (last_id, "neutral")
-        )
-        self.assertEqual(len(last_motion.animation.keyframes[0].pbx), 712)
         self.assertEqual(interrupt.type, 6)
         self.assertEqual(interrupt.client_interrupt.req_id, next_id)
         self.assertEqual(errors, [])

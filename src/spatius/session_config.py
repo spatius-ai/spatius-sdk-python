@@ -185,11 +185,6 @@ class TRTCEgressConfig(_TRTCParams):
 
 
 @dataclass
-class WebSocketTransportConfig:
-    """Return motion data through the session's WebSocket connection."""
-
-
-@dataclass
 class LiveKitTransportConfig:
     """Publish audio and motion to a LiveKit room authorized by ``token``.
 
@@ -263,12 +258,7 @@ class TRTCTransportConfig(_TRTCParams):
     """Publish Spectrum output to a TRTC room identified by room_id or str_room_id."""
 
 
-TransportConfig = (
-    WebSocketTransportConfig
-    | LiveKitTransportConfig
-    | AgoraTransportConfig
-    | TRTCTransportConfig
-)
+TransportConfig = LiveKitTransportConfig | AgoraTransportConfig | TRTCTransportConfig
 
 
 def _endpoint_domain_for_region(region: str) -> str:
@@ -313,7 +303,6 @@ class _SessionConfig:
             and the SDK encodes it to continuous Ogg Opus before sending.
         on_encoded_audio: Optional callback invoked when internal Ogg Opus encoding
             finishes for a request. Receives ``(req_id, encoded_audio_bytes)``.
-        transport_frames: Callback for receiving serialized Message envelopes (frame_data, is_last).
         on_error: Callback for error handling.
         on_close: Callback invoked when session closes.
         region: Spatius region used to compose endpoint URLs when explicit URLs are not
@@ -324,8 +313,7 @@ class _SessionConfig:
         console_endpoint_url: URL for the console API endpoint.
         ingress_endpoint_url: URL for the ingress websocket endpoint.
         trtc_egress: Optional TRTC output configuration for Prism.
-        transport: Output transport configuration. None returns motion on WebSocket.
-            For Spectrum, set a LiveKit, Agora, or TRTC transport to publish to RTC.
+        transport: Required LiveKit, Agora, or TRTC output configuration for Spectrum.
         extra_params: Optional extension parameters sent during the WebSocket session
             handshake.
     """
@@ -340,14 +328,12 @@ class _SessionConfig:
     audio_format: AudioFormat = AudioFormat.PCM_S16LE
     ogg_opus_encoder: Optional[OggOpusEncoderConfig] = None
     on_encoded_audio: Optional[Callable[[str, bytes], None]] = None
-    transport_frames: Callable[[bytes, bool], None] = field(
-        default=lambda data, last: None
-    )
-    on_error: Callable[[Exception], None] = field(default=lambda err: None)
-    on_close: Callable[[], None] = field(default=lambda: None)
-    region: str = DEFAULT_REGION_REQUEST
-    console_endpoint_url: str = ""
-    ingress_endpoint_url: str = ""
+
+    # Concrete configs declare these as dataclass fields to keep the positional
+    # Prism signature (its frame callback precedes the region and error options).
+    region = DEFAULT_REGION_REQUEST
+    console_endpoint_url = ""
+    ingress_endpoint_url = ""
 
     @property
     def model(self) -> str:
@@ -383,8 +369,17 @@ class _SessionConfig:
 
 @dataclass
 class PrismSessionConfig(_SessionConfig):
-    """Prism V2 configuration. Egress options publish animation to a room."""
+    """Prism V2 configuration. Use LiveKit, Agora, or TRTC egress for output.
 
+    Omitting egress selects deprecated WebSocket animation output until 2.0.0.
+    """
+
+    transport_frames: Callable[[bytes, bool], None] = field(default=lambda data, last: None)
+    on_error: Callable[[Exception], None] = field(default=lambda err: None)
+    on_close: Callable[[], None] = field(default=lambda: None)
+    region: str = DEFAULT_REGION_REQUEST
+    console_endpoint_url: str = ""
+    ingress_endpoint_url: str = ""
     livekit_egress: Optional[LiveKitEgressConfig] = None
     agora_egress: Optional[AgoraEgressConfig] = None
     extra_params: dict[str, str] = field(default_factory=dict)
@@ -407,9 +402,14 @@ SessionConfig = PrismSessionConfig
 
 @dataclass
 class SpectrumSessionConfig(_SessionConfig):
-    """Spectrum V3 configuration. Omit transport to receive motion via WebSocket."""
+    """Spectrum V3 configuration. Select a LiveKit, Agora, or TRTC output transport."""
 
-    transport: Optional[TransportConfig] = None
+    on_error: Callable[[Exception], None] = field(default=lambda err: None)
+    on_close: Callable[[], None] = field(default=lambda: None)
+    region: str = DEFAULT_REGION_REQUEST
+    console_endpoint_url: str = ""
+    ingress_endpoint_url: str = ""
+    transport: TransportConfig = field(kw_only=True)
     extra_params: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -417,8 +417,8 @@ class SpectrumSessionConfig(_SessionConfig):
         return "spectrum"
 
     def _validate_output(self) -> None:
-        if self.transport is not None and not isinstance(self.transport, TransportConfig):
-            raise ValueError("transport must be a supported transport configuration or None")
+        if not isinstance(self.transport, TransportConfig):
+            raise ValueError("Spectrum transport must be LiveKit, Agora, or TRTC")
 
 
 def _noop_transport_frames(data: bytes, last: bool) -> None:
@@ -457,6 +457,9 @@ def new_prism_session(
     extra_params: Optional[dict[str, str]] = None,
 ) -> "PrismSession":
     """
+    Configure livekit_egress, agora_egress, or trtc_egress for output.
+    The default WebSocket animation output is deprecated and will be removed in 2.0.0.
+
     Args:
         avatar_id: Avatar identifier to connect to.
         api_key: Console API key used to request a session token.
@@ -526,6 +529,7 @@ def new_prism_session(
 
 def new_spectrum_session(
     *,
+    transport: TransportConfig,
     avatar_id: str = "",
     api_key: str = "",
     app_id: str = "",
@@ -536,16 +540,14 @@ def new_spectrum_session(
     audio_format: AudioFormat = AudioFormat.PCM_S16LE,
     ogg_opus_encoder: Optional[OggOpusEncoderConfig] = None,
     on_encoded_audio: Optional[Callable[[str, bytes], None]] = None,
-    transport_frames: Callable[[bytes, bool], None] = _noop_transport_frames,
     on_error: Callable[[Exception], None] = _noop_error,
     on_close: Callable[[], None] = _noop_close,
     region: str = DEFAULT_REGION_REQUEST,
     console_endpoint_url: str = "",
     ingress_endpoint_url: str = "",
     extra_params: Optional[dict[str, str]] = None,
-    transport: Optional[TransportConfig] = None,
 ) -> "SpectrumSession":
-    """Create an uninitialized Spectrum V3 session. Omit transport for WebSocket motion."""
+    """Create a Spectrum session with LiveKit, Agora, or TRTC output."""
     from .avatar_session import SpectrumSession
 
     if expire_at is None:
@@ -564,7 +566,6 @@ def new_spectrum_session(
         audio_format=audio_format,
         ogg_opus_encoder=ogg_opus_encoder,
         on_encoded_audio=on_encoded_audio,
-        transport_frames=transport_frames,
         on_error=on_error,
         on_close=on_close,
         region=region,

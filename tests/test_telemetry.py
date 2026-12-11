@@ -9,6 +9,7 @@ from opentelemetry.sdk.trace.export import SpanExportResult
 import spatius.telemetry as telemetry
 from spatius import (
     AvatarDetail,
+    LiveKitTransportConfig,
     SpectrumSession,
     SpectrumSessionConfig,
     configure_telemetry,
@@ -199,6 +200,7 @@ class TestTracePropagation(unittest.IsolatedAsyncioTestCase):
         ):
             session = SpectrumSession(
                 SpectrumSessionConfig(
+                    transport=LiveKitTransportConfig(url="wss://rtc.invalid", token="token"),
                     api_key="api",
                     app_id="app",
                     avatar_id="avatar",
@@ -218,6 +220,7 @@ class TestTracePropagation(unittest.IsolatedAsyncioTestCase):
             session._avatar_detail = AvatarDetail(("happy",), "happy")
             await session.begin_reply("happy")
             req_id = await session.send_audio(b"first", end=False)
+            self.assertIn(req_id, session._request_telemetry)
             await session.send_audio(b"second", end=True)
 
             config, _expression, first, second = [
@@ -236,15 +239,14 @@ class TestTracePropagation(unittest.IsolatedAsyncioTestCase):
                 [req_id, req_id],
             )
 
-            response = message_pb2.Message()
-            response.type = message_pb2.MESSAGE_SERVER_RESPONSE_MOTION
-            response.server_response_motion.req_id = req_id
-            response.server_response_motion.end = True
-            await session._handle_binary_message(response.SerializeToString())
-
             self.assertNotIn(req_id, session._request_telemetry)
             await session.close()
             shutdown_telemetry()
+            requests = [s for s in span_exporter.spans if s.name == "driven.request"]
+            self.assertEqual(len(requests), 1)
+            self.assertEqual(requests[0].attributes["req_id"], req_id)
+            self.assertEqual(requests[0].attributes["end_reason"], "audio_end")
+            self.assertEqual(requests[0].attributes["animation_frame_count"], 0)
             start_span = next(
                 span
                 for span in span_exporter.spans

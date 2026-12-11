@@ -22,13 +22,13 @@ def test_configuration_uses_compact_v3_field_numbers():
         audio_sample_rate=16000,
         audio_format=message_pb2.AUDIO_FORMAT_OGG_OPUS,
         transport=message_pb2.TransportConfig(
-            websocket=message_pb2.WebSocketTransportConfig()
+            agora=message_pb2.AgoraTransportConfig(uid=1)
         ),
         extra_params={"key": "value"},
         trace_context=message_pb2.TraceContext(traceparent="a", tracestate="b"),
     )
     assert config.SerializeToString(deterministic=True) == bytes.fromhex(
-        "08807d10011a020a00220c0a036b6579120576616c75652a060a0161120162"
+        "08807d10011a041a021801220c0a036b6579120576616c75652a060a0161120162"
     )
 
 
@@ -137,8 +137,8 @@ def test_livekit_preserves_extra_attributes_and_transport_oneof():
     )
     decoded = message_pb2.TransportConfig.FromString(transport.SerializeToString())
     assert decoded == transport
-    decoded.websocket.SetInParent()
-    assert decoded.WhichOneof("destination") == "websocket"
+    decoded.agora.SetInParent()
+    assert decoded.WhichOneof("destination") == "agora"
     assert not decoded.HasField("livekit")
 
 

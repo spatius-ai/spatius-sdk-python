@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import spatius.bootstrap as bootstrap
-from spatius import AvatarDetail, new_prism_session, new_spectrum_session, prewarm
+from spatius import AvatarDetail, LiveKitTransportConfig, new_prism_session, new_spectrum_session, prewarm
 from spatius.bootstrap import resolve_region
 from spatius.token_cache import clear_cached_session_tokens, store_session_token
 
@@ -121,11 +121,12 @@ class TestPrewarm(unittest.IsolatedAsyncioTestCase):
             patch.object(prewarm_module, "warm_tls_connection", new=_no_tls_warm),
         ):
             result = await prewarm(
-                app_id="app-1", api_key="api", prefetch_session_token=True
+                model="spectrum", app_id="app-1", api_key="api", prefetch_session_token=True
             )
         self.assertTrue(result.session_token_prefetched)
 
         session = new_spectrum_session(
+            transport=LiveKitTransportConfig(url="wss://rtc.invalid", token="token"),
             app_id="app-1",
             api_key="api",
             avatar_id="avatar",
