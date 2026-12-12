@@ -18,6 +18,7 @@ class AvatarSDKErrorCode(str, Enum):
     appIDUnrecognized = "appIDUnrecognized"
     appIDMismatch = "appIDMismatch"
     avatarNotFound = "avatarNotFound"
+    avatarVersionMismatch = "avatarVersionMismatch"
     billingRequired = "billingRequired"
     creditsExhausted = "creditsExhausted"
     sessionDurationExceeded = "sessionDurationExceeded"

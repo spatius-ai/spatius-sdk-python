@@ -1164,6 +1164,8 @@ class _Session(Generic[_ConfigT]):
         code: Optional[str],
         detail: Optional[str],
     ) -> str:
+        if code == "4012" and detail is not None:
+            return detail
         if code and detail:
             return f"{prefix}: {detail} (server code {code})"
         if detail:
@@ -1207,6 +1209,8 @@ class _Session(Generic[_ConfigT]):
             return AvatarSDKErrorCode.creditsExhausted
         if server_code == "4002":
             return AvatarSDKErrorCode.sessionDurationExceeded
+        if server_code == "4012" and phase in ("websocket_handshake", "websocket_runtime"):
+            return AvatarSDKErrorCode.avatarVersionMismatch
 
         if "credits exhausted" in detail_text:
             return AvatarSDKErrorCode.creditsExhausted

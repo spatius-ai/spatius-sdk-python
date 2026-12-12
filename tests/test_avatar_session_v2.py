@@ -956,19 +956,24 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
             on_error=got.append,
         )
 
-        await session._handle_binary_message(
-            _mk_server_error(code=321, message="server boom")
-        )
-
-        self.assertEqual(len(got), 1)
-        err = cast(AvatarSDKError, got[0])
-        self.assertIsInstance(err, AvatarSDKError)
-        self.assertEqual(err.code, AvatarSDKErrorCode.serverError)
-        self.assertEqual(err.phase, "websocket_runtime")
-        self.assertEqual(err.server_code, "321")
-        self.assertEqual(err.connection_id, "cid")
-        self.assertEqual(err.req_id, "rid")
-        self.assertEqual(err.server_detail, "server boom")
+        for code, message, expected in (
+            (321, "server boom", AvatarSDKErrorCode.serverError),
+            (9, "Avatar version mismatch", AvatarSDKErrorCode.serverError),
+            (4012, "  detail from backend  ", AvatarSDKErrorCode.avatarVersionMismatch),
+        ):
+            with self.subTest(code=code):
+                await session._handle_binary_message(_mk_server_error(code=code, message=message))
+                self.assertEqual(len(got), 1)
+                err = cast(AvatarSDKError, got.pop())
+                self.assertIsInstance(err, AvatarSDKError)
+                self.assertEqual(err.code, expected)
+                self.assertEqual(err.phase, "websocket_runtime")
+                self.assertEqual(err.server_code, str(code))
+                self.assertEqual(err.connection_id, "cid")
+                self.assertEqual(err.req_id, "rid")
+                self.assertEqual(err.server_detail, message)
+                if code == 4012:
+                    self.assertEqual(err.message, message)
 
     async def test_runtime_billing_error_code_is_mapped(self):
         got: list[Exception] = []

@@ -59,7 +59,23 @@ def _detail_endpoint(config: SpectrumSessionConfig) -> str:
 
 
 def _parse_avatar_detail(payload: object) -> AvatarDetail:
-    if not isinstance(payload, dict) or payload.get("errors"):
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid avatar detail response")
+    errors = payload.get("errors")
+    if errors:
+        first = errors[0] if isinstance(errors, list) else None
+        if isinstance(first, dict) and first.get("code") == "AVATAR_VERSION_MISMATCH":
+            detail = first.get("detail")
+            if not isinstance(detail, str):
+                detail = first.get("message")
+            raise AvatarSDKError(
+                code=AvatarSDKErrorCode.avatarVersionMismatch,
+                message=detail if isinstance(detail, str) else "Avatar version mismatch",
+                phase="avatar_detail",
+                http_status=200,
+                server_code=first["code"],
+                server_detail=detail if isinstance(detail, str) else None,
+            )
         raise ValueError("Invalid avatar detail response")
     emotions = payload.get("availableEmotions")
     default = payload.get("defaultEmotion")

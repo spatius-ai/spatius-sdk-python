@@ -3,7 +3,7 @@ import importlib.util
 import unittest
 from datetime import datetime, timedelta, timezone
 from typing import Optional, cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import aiohttp
 from websockets.datastructures import Headers
@@ -1253,17 +1253,7 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(err.code, AvatarSDKErrorCode.invalidEgressConfig)
         self.assertEqual(err.server_code, "16")
 
-    async def test_handshake_server_error_maps_business_code_from_message(self):
-        async def fake_connect(url, additional_headers=None, **_kwargs):
-            return _FakeWebSocket(
-                recv_messages=[
-                    _mk_server_error(
-                        code=0,
-                        message="unsupported sample rate: 12345",
-                    )
-                ]
-            )
-
+    async def test_handshake_server_error_classification(self):
         def fake_create_task(coro):
             coro.close()
             return _DummyTask()
@@ -1278,16 +1268,26 @@ class TestAvatarSessionV3(unittest.IsolatedAsyncioTestCase):
         )
         session._session_token = "tok-1"
 
-        with (
-            patch("spatius.avatar_session.websockets.connect", new=fake_connect),
-            patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
+        for code, message, expected in (
+            (0, "unsupported sample rate: 12345", AvatarSDKErrorCode.unsupportedSampleRate),
+            (9, "Avatar version mismatch", AvatarSDKErrorCode.serverError),
+            (4012, "  detail from backend  ", AvatarSDKErrorCode.avatarVersionMismatch),
         ):
-            with self.assertRaises(AvatarSDKError) as cm:
-                await session.start()
-
-        err = cm.exception
-        self.assertEqual(err.code, AvatarSDKErrorCode.unsupportedSampleRate)
-        self.assertEqual(err.phase, "websocket_handshake")
+            with self.subTest(code=code):
+                ws = _FakeWebSocket(recv_messages=[_mk_server_error(code=code, message=message)])
+                with (
+                    patch("spatius.avatar_session.websockets.connect", new=AsyncMock(return_value=ws)),
+                    patch("spatius.avatar_session.asyncio.create_task", new=fake_create_task),
+                    self.assertRaises(AvatarSDKError) as cm,
+                ):
+                    await session.start()
+                err = cm.exception
+                self.assertEqual(err.code, expected)
+                self.assertEqual(err.phase, "websocket_handshake")
+                self.assertEqual(err.server_code, str(code))
+                self.assertEqual(err.server_detail, message)
+                if code == 4012:
+                    self.assertEqual(err.message, message)
 
     async def test_read_loop_reports_unexpected_connection_close(self):
         got: list[Exception] = []

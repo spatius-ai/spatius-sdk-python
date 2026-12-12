@@ -270,12 +270,32 @@ class TestAvatarDetail(unittest.IsolatedAsyncioTestCase):
                     ).get_avatar_detail()
         client.get.assert_not_called()
 
+    async def test_version_mismatch_preserves_server_metadata(self):
+        code = "AVATAR_VERSION_MISMATCH"
+        text = "  detail from backend  "
+        for field in ("detail", "message"):
+            with self.subTest(field=field):
+                self.http(_Response({"errors": [{"code": code, field: text}]}))
+                with self.assertRaises(AvatarSDKError) as raised:
+                    await self.session().get_avatar_detail()
+                err = raised.exception
+                self.assertEqual(err.code, AvatarSDKErrorCode.avatarVersionMismatch)
+                self.assertEqual(err.code.value, "avatarVersionMismatch")
+                self.assertEqual(err.phase, "avatar_detail")
+                self.assertEqual(err.http_status, 200)
+                self.assertEqual(err.server_code, code)
+                self.assertEqual(err.server_detail, text)
+                self.assertEqual(err.message, text)
+
     async def test_rejects_invalid_metadata_and_envelopes(self):
         payloads = [
             [],
             {},
             {"data": {"availableEmotions": ["neutral"], "defaultEmotion": "neutral"}},
             {"errors": [{"detail": "private"}]},
+            {"errors": {"code": "AVATAR_VERSION_MISMATCH"}},
+            {"errors": [{"code": "FAILED_PRECONDITION", "detail": "Avatar version mismatch"}]},
+            {"errors": [{"code": "OTHER"}, {"code": "AVATAR_VERSION_MISMATCH"}]},
             {"availableEmotions": [], "defaultEmotion": ""},
             {"availableEmotions": "neutral", "defaultEmotion": "neutral"},
             {"availableEmotions": ["neutral", "neutral"], "defaultEmotion": "neutral"},
