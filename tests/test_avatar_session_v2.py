@@ -959,7 +959,7 @@ class TestAvatarSessionV2(unittest.IsolatedAsyncioTestCase):
         for code, message, expected in (
             (321, "server boom", AvatarSDKErrorCode.serverError),
             (9, "Avatar version mismatch", AvatarSDKErrorCode.serverError),
-            (4012, "  当前模型不适用。  ", AvatarSDKErrorCode.avatarVersionMismatch),
+            (4012, "  detail from backend  ", AvatarSDKErrorCode.avatarVersionMismatch),
         ):
             with self.subTest(code=code):
                 await session._handle_binary_message(_mk_server_error(code=code, message=message))

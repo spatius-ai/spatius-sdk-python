@@ -272,7 +272,7 @@ class TestAvatarDetail(unittest.IsolatedAsyncioTestCase):
 
     async def test_version_mismatch_preserves_server_metadata(self):
         code = "AVATAR_VERSION_MISMATCH"
-        text = "  当前模型不适用。  "
+        text = "  detail from backend  "
         for field in ("detail", "message"):
             with self.subTest(field=field):
                 self.http(_Response({"errors": [{"code": code, field: text}]}))
